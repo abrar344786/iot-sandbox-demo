@@ -1855,15 +1855,21 @@ function softRender(force){if(!force&&isTyping()){pendingRender=true;return;}KEE
 window.__sbxHomeRefresh=()=>{if(S.view==='domain')softRender();};
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||t.dataset.prep==null||!P)return;const k=prepKey(),l=new Set(ls.get(k)||[]);if(t.checked)l.add(t.dataset.prep);else l.delete(t.dataset.prep);ls.set(k,[...l]);const op=!!(t.closest('details')||{}).open;render();if(op)document.querySelectorAll('details.prep').forEach(d=>d.open=true);});
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender&&!isTyping()){pendingRender=false;softRender(true);}},0);});
+const PKG_RE=/\.(zip|bin|img|hex|s19|srec|uf2|tar|gz|tgz|fw|dfu|pkg|upd)$/i;
+function pkgType(n){return /\.zip$/i.test(n)?'application/zip':/\.(gz|tgz)$/i.test(n)?'application/gzip':/\.tar$/i.test(n)?'application/x-tar':'application/octet-stream';}
 async function storeAsset(file,rec){
-  if(!MStore.assets||!/\.(pdf|png|jpe?g|csv)$/i.test(file.name))return;
+  if(!MStore.assets)return;
+  if(PKG_RE.test(file.name)){
+    try{const r=await MStore.assets.upload(file,{type:pkgType(file.name)});rec.assetId=r.id;}catch(e){toast(`${file.name} could not be stored (${e&&(e.message||e.code)||'error'}); it is registered by fingerprint only.`);}
+    return;}
+  if(!/\.(pdf|png|jpe?g|csv)$/i.test(file.name))return;
   if(file.size>20*1024*1024){toast(`${file.name} is over 20 MB; it is registered by fingerprint only.`);return;}
   try{const r=await MStore.assets.upload(file);rec.assetId=r.id;}catch(e){toast(`${file.name} could not be stored (${e&&e.code||'error'}); it is registered by fingerprint only.`);}}
 function dropAsset(f){if(f&&f.assetId&&MStore.assets){MStore.assets.delete(f.assetId).catch(()=>{});}}
 function fileLink(f){
   if(!f)return '—';
   const n=esc(f.name);
-  if(f.assetId)return `<a href="/_blob/${esc(f.assetId)}" target="_blank" rel="noopener">${n}</a>`;
+  if(f.assetId)return /\.(pdf|png|jpe?g)$/i.test(f.name)?`<a href="/_blob/${esc(f.assetId)}" target="_blank" rel="noopener">${n}</a>`:`<a href="/_blob/${esc(f.assetId)}" download="${n}">⤓ ${n}</a>`;
   return `<span class="mono small">${n}</span>${f.sample?' <span class="muted small">(sample)</span>':''}`;}
 function fileNote(f){return f.sample?'example file (sample data)':f.assetId?fmtSize(f.size)+' · stored with the application':fmtSize(f.size)+' · fingerprint only';}
 
@@ -3758,10 +3764,11 @@ function uploadField(qn,a,accept,kind,label){
 /* firmware package uploaded with the component details (it also answers Q21) */
 function fwMeta(app){const fs=((app.answers||{})[21]||{}).files||[];
   if(!fs.length)return '<span class="muted">Firmware package: not uploaded</span>';
-  return `<span class="fwmeta" title="${esc(fs.map(f=>f.name+(f.sha256&&!f.sample?' · SHA-256 '+f.sha256:'')).join('\n'))}">Firmware package: ${fs.map(f=>f.assetId?`<a href="/_blob/${esc(f.assetId)}" target="_blank" rel="noopener">${esc(f.name)}</a>`:`<b>${esc(f.name)}</b>`).join(', ')} <span class="muted">(${fs.map(f=>fmtSize(f.size)).join(', ')})</span></span>`;}
+  return `<span class="fwmeta" title="${esc(fs.map(f=>f.name+(f.sha256&&!f.sample?' · SHA-256 '+f.sha256:'')).join('\n'))}">Firmware package: ${fs.map(f=>f.assetId?`<a class="fwdl" href="/_blob/${esc(f.assetId)}" download="${esc(f.name)}">⤓ ${esc(f.name)}</a>`:`<b>${esc(f.name)}</b> <span class="muted">(not stored: fingerprint only)</span>`).join(', ')} <span class="muted">(${fs.map(f=>fmtSize(f.size)).join(', ')})</span></span>`;}
 function fileRow(f,action){
   const ext=(f.name.split('.').pop()||'').toUpperCase().slice(0,4);
-  const link=f.assetId?`<a href="/_blob/${esc(f.assetId)}" target="_blank" rel="noopener">${esc(f.name)}</a>`:esc(f.name);
+  const isDoc=/\.(pdf|png|jpe?g)$/i.test(f.name);
+  const link=f.assetId?`<a href="/_blob/${esc(f.assetId)}" ${isDoc?'target="_blank" rel="noopener"':`download="${esc(f.name)}"`}>${esc(f.name)}</a>`:esc(f.name);
   const note=f.sample?'Example file (sample data)':f.assetId?fmtSize(f.size)+' · stored':fmtSize(f.size)+' · fingerprint only';
   return `<div class="file"><span class="fi">${esc(ext)}</span><div class="fn">${link}<div class="small muted">${note}</div>${f.sha256&&!f.sample?`<div class="hash">SHA-256 ${esc(f.sha256)}</div>`:''}</div>${action||''}</div>`;}
 
@@ -4030,12 +4037,18 @@ async function addFiles(qn,fileList){
   for(const f of files){
     const ext='.'+(f.name.split('.').pop()||'').toLowerCase();
     if(ext!==accept){toast(`${f.name}: upload a ${accept} file for this question.`);continue;}
+    const prev=q.type==='firmware'?(a.files||[]).slice():[];
     if(q.type==='firmware')a.files=[];
     const rec={name:f.name,size:f.size,type:f.type||'',sha256:null,assetId:null,at:nowISO()};
     if(f.size<=1024*1024*1024)rec.sha256=await sha256(f);
     if(accept==='.pdf'){
       if(Store.assets&&f.size<=20*1024*1024){try{const r=await Store.assets.upload(f,{type:'application/pdf'});rec.assetId=r.id;}catch(e){toast(`${f.name} could not be stored (${e&&e.code||'error'}); it is registered by fingerprint only.`);}}
       else if(f.size>20*1024*1024)toast(`${f.name} is over 20 MB; it is registered by fingerprint only.`);
+    }
+    else if(Store.assets){
+      try{const r=await Store.assets.upload(f,{type:'application/zip'});rec.assetId=r.id;
+        prev.forEach(o=>{if(o.assetId&&o.assetId!==rec.assetId)Promise.resolve(Store.assets.delete(o.assetId)).catch(()=>{});});}
+      catch(e){toast(`${f.name} could not be stored (${e&&(e.message||e.code)||'error'}); it is registered by fingerprint only.`);}
     }
     a.files.push(rec);
   }
