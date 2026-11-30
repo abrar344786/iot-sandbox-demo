@@ -226,6 +226,17 @@ button{font:inherit;color:inherit}
 .hero-logos .sep{width:1px;align-self:stretch;background:var(--line)}
 .foot-brand{display:inline-flex;align-items:center;gap:10px}
 .foot-brand img{height:26px;width:auto}
+.lnk-wrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.lnk-t{width:100%;border-collapse:collapse}
+.lnk-t th{position:sticky;top:0;background:var(--surface-2);z-index:1;text-align:left;font-size:12px;padding:8px 10px}
+.lnk-t td{padding:6px 10px;border-top:1px solid var(--line-2);vertical-align:middle}
+.lnk-t td:last-child{width:46%}
+.lnk-t input{width:100%;min-width:220px;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.lnk-t input.lnk-new{border-color:var(--accent);background:var(--accent-soft)}
+.lnk-bulk summary{cursor:pointer;font-weight:500}
+.lnk-bulk textarea{width:100%;min-height:110px;font-family:var(--f-mono);font-size:12px;margin-top:8px}
+.nowrap{white-space:nowrap}
+
 @media (prefers-color-scheme: dark){ .hero-logos{background:#fff;border-radius:10px;padding:10px 16px;align-self:flex-start} .hero-logos .sep{background:#D5DCDF} .foot-brand img{background:#fff;border-radius:4px;padding:2px 4px;box-sizing:content-box} }
 .brand-t{font-family:var(--f-display);font-weight:600;font-size:17px;display:block;line-height:1.15}
 .brand-s{font-size:12px;color:var(--head-dim);display:block}
@@ -1907,17 +1918,62 @@ function mTesterList(){
     .sort((a,b)=>(order[medStatus(a).k]-order[medStatus(b).k])||(b.submittedAt||'').localeCompare(a.submittedAt||''));
   const tpl=MStore.config.repoTemplate||'';
   return tHead(esc(DOMAINS[P.key].name)+' · '+esc(stdObj().code)+' · Tester','Submitted applications',
-      `${S.mrole==='admin'?'<button class="btn quiet" data-a="m-home">← Home</button>':''}<button class="btn" data-a="to-map">Requirement map</button><button class="btn" data-a="t-settings">Repository link</button><button class="btn" data-a="t-example">Load example submission</button>`)
-  +(S.tsettings?`<section class="card stack"><h3>Procedure and case study repository</h3><p class="small muted">Each requirement screen links here. Put <span class="mono">{id}</span> where the requirement goes, for example <span class="mono">https://git.example.in/${P.key}/procedures/{id}</span>; it becomes the requirement’s GoI ID, e.g. <span class="mono">${esc(P.idExample)}</span>. Without <span class="mono">{id}</span> every requirement links to the same page.</p>
-      <div class="field"><label for="cfg-repo">Repository URL</label><input id="cfg-repo" type="url" value="${esc(tpl)}" placeholder="https://…/{id}"></div>
-      <div class="row" style="justify-content:flex-end"><button class="btn" data-a="t-settings">Cancel</button><button class="btn primary" data-a="t-save-settings">Save link</button></div></section>`:'')
+      `${S.mrole==='admin'?'<button class="btn quiet" data-a="m-home">← Home</button>':''}<button class="btn" data-a="to-map">Requirement map</button><button class="btn" data-a="t-settings">Repository links</button><button class="btn" data-a="t-example">Load example submission</button>`)
+  +(S.tsettings?linkPanel(linkReqs(),'t-settings'):'')
   +(apps.length?`<div class="tw"><table><thead><tr><th>Reference</th><th>Vendor</th><th>${P.devWord}</th>${P.levels?'<th>Level</th>':''}<th>Submitted</th><th>Progress</th><th>Status</th>${S.mrole==='admin'?'<th></th>':''}</tr></thead><tbody>
     ${apps.map(a=>{const st=medStatus(a);const c=medCounts(a);
       return `<tr class="clickable" data-a="t-open" data-id="${esc(a.id)}"><td class="mono">${esc(a.id)}</td><td>${esc(P.devVendor(a))}</td><td><b>${esc(P.devName(a))}</b><div class="small muted">${esc(P.devSub(a).join(' · '))}</div></td>${P.levels?`<td>${P.levelLabel(a)}</td>`:''}<td class="small muted">${fmtDay(a.submittedAt)}</td>
       <td style="min-width:150px"><div class="small" style="margin-bottom:4px">${c.done} / ${c.total} ${P.reqWord}s</div>${progBar(c)}</td><td><span class="pill ${st.k}">${st.t}</span></td>${S.mrole==='admin'?delCell(a,true):''}</tr>`;}).join('')}</tbody></table></div>`
   :`<div class="card empty"><h3>No submitted applications</h3><p>Applications appear here once a vendor submits them. Load the example submission to try the assessment workflow.</p><button class="btn primary" data-a="t-example">Load example submission</button></div>`);}
 
-function repoLink(e){const t=(MStore.config.repoTemplate||'').trim();if(!t)return '';const id=goiId(e)||crName(e).replace(/\s+/g,'-').replace(/[()]/g,'');return t.includes('{id}')?t.split('{id}').join(encodeURIComponent(id)):t;}
+function linkIdOf(e){return goiId(e)||crName(e).replace(/\s+/g,'-').replace(/[()]/g,'');}
+function repoLink(e){return linkInfo(linkIdOf(e)).url;}
+/* repository links: one per requirement, with the old single link kept as the default */
+function linkNorm(x){return String(x||'').toLowerCase().replace(/[\s_\-.]+/g,'');}
+function linkFromTpl(id){const t=((MStore.config||{}).repoTemplate||'').trim();if(!t)return '';return t.includes('{id}')?t.split('{id}').join(encodeURIComponent(id)):t;}
+function linkInfo(id){const own=(((MStore.config||{}).repoLinks||{})[id]||'').trim();if(own)return {url:own,own:true};const u=linkFromTpl(id);return {url:u,own:false};}
+function linkSection(id,canCfg,num){
+  const L=linkInfo(id);
+  if(S.editLink===id){const own=(((MStore.config||{}).repoLinks||{})[id]||'');return `<div class="dsec"><h3><span class="k">${num}</span>Procedure and case study repository</h3>
+    <div class="field"><label for="lnk-one">Link to the test procedure for <span class="mono">${esc(id)}</span></label><input id="lnk-one" type="url" value="${esc(own)}" placeholder="https://…"></div>
+    <p class="help">${((MStore.config||{}).repoTemplate||'').trim()?'Leave it empty and save to use the default link for the standard.':'Leave it empty and save to remove the link.'}</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-a="lnk-cancel">Cancel</button><button class="btn primary" data-a="lnk-save" data-id="${esc(id)}">Save link</button></div></div>`;}
+  const btn=canCfg?` <button class="btn sm quiet" data-a="lnk-edit" data-id="${esc(id)}">${L.own?'Change link':'Add link for '+esc(id)}</button>`:'';
+  return `<div class="dsec"><h3><span class="k">${num}</span>Procedure and case study repository</h3>
+    ${L.url?`<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Open test procedure and case studies for ${esc(id)} ↗</a></p><p class="small muted">${L.own?'Link set for this requirement.':'Default link for the standard; this requirement has no link of its own.'}${btn}</p>`
+      :`<p class="small muted">No link has been set for this requirement.${btn||' The administrator can add one from Repository links.'}</p>`}</div>`;}
+function linkPanel(reqs,closeA){
+  const links=(MStore.config||{}).repoLinks||{},tpl=(MStore.config||{}).repoTemplate||'';
+  const n=reqs.filter(r=>(links[r.id]||'').trim()).length;
+  return `<section class="card stack"><div class="row between"><h3>Procedure and case study repository links</h3><span class="small muted">${n} of ${reqs.length} requirements have their own link</span></div>
+    <p class="small muted">Give each requirement its own link so the tester opens that requirement's procedure directly. You can also add or change a link on the requirement's screen while assessing. A requirement without its own link uses the default link.</p>
+    <div class="lnk-wrap"><table class="lnk-t"><thead><tr><th>Requirement</th><th>Title</th><th>Link to its procedure</th></tr></thead><tbody>
+    ${reqs.map(r=>`<tr><td class="mono nowrap">${esc(r.id)}${r.sub?`<span class="small muted" style="display:block">${esc(r.sub)}</span>`:''}</td><td class="small">${esc(r.title||'')}</td><td><input type="url" data-lnk="${esc(r.id)}" value="${esc(links[r.id]||'')}" placeholder="https://…" aria-label="Link for ${esc(r.id)}"></td></tr>`).join('')}
+    </tbody></table></div>
+    <details class="lnk-bulk"><summary>Paste a list of links</summary>
+      <p class="small muted">One requirement per line: the ID, then its link, separated by a space, tab or comma. Copying two columns from Excel works. Matching rows in the table are filled; review them, then save.</p>
+      <textarea id="lnk-bulk" placeholder="${esc(reqs[0]?reqs[0].id:'ID')}	https://…/procedure-1&#10;${esc(reqs[1]?reqs[1].id:'ID')}	https://…/procedure-2"></textarea>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-a="lnk-fill">Fill the table</button></div></details>
+    <div class="field"><label for="cfg-repo">Default link (used where a requirement has no link of its own; optional)</label><input id="cfg-repo" type="url" value="${esc(tpl)}" placeholder="https://…/{id}"><p class="help">If your repository uses the requirement ID in its addresses, put <span class="mono">{id}</span> where the ID goes, for example <span class="mono">https://…/procedures/{id}</span>.</p></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-a="${closeA}">Cancel</button><button class="btn primary" data-a="lnk-save-all">Save links</button></div></section>`;}
+function linkFill(){
+  const ta=document.getElementById('lnk-bulk');if(!ta)return;
+  const inputs=[...document.querySelectorAll('[data-lnk]')];const byId=new Map(inputs.map(i=>[linkNorm(i.dataset.lnk),i]));
+  let filled=0;const miss=[];
+  ta.value.split(/\r?\n/).forEach(line=>{const m=line.match(/(https?:\/\/\S+)/i);if(!line.trim())return;if(!m){miss.push(line.trim());return;}
+    const id=line.slice(0,m.index).replace(/[\s,;|]+$/,'').trim();const inp=byId.get(linkNorm(id));
+    if(inp){inp.value=m[1].replace(/[,;]+$/,'');inp.classList.add('lnk-new');filled++;}else miss.push(id||line.trim());});
+  toast(filled+' link'+(filled===1?'':'s')+' filled'+(miss.length?'; not matched: '+miss.slice(0,6).join(', ')+(miss.length>6?' …':''):'')+'. Review them, then Save links.');}
+function linkCollect(){
+  const v=(document.getElementById('cfg-repo')||{}).value||'';const bad=[];const links=(MStore.config||{}).repoLinks||{},patch={};
+  if(v.trim()&&!/^https?:\/\//i.test(v.trim()))bad.push('Default link');
+  document.querySelectorAll('[data-lnk]').forEach(i=>{const id=i.dataset.lnk,u=i.value.trim();if(u&&!/^https?:\/\//i.test(u))bad.push(id);if(u!==((links[id]||'').trim()))patch[id]=u;});
+  return {tpl:v.trim(),patch,bad};}
+
+function linkReqs(){
+  const lv=P.levels?P.levelList:[1],seen=new Map();
+  lv.forEach(n=>crSources({sl:n,gates:{},ans:{},files:{}},true).forEach(e=>{const id=linkIdOf(e);if(id&&!seen.has(id))seen.set(id,{id,title:crTitle(e)||'',sub:P.hasRef&&goiId(e)?crName(e):'',o:crSort(e)});}));
+  return [...seen.values()].sort((a,b)=>a.o-b.o);}
 function evidenceHTML(app,id){
   if(id===ALWAYS)return `<div class="art"><div class="aq">${esc((P.alwaysLabel||'').split(' · ')[0])}</div><div class="small muted">${esc(P.alwaysNote)} Record the verdict from the test performed.</div></div>`;
   if(MG[id]){const g=MG[id];const v=app.gates[id];return `<div class="art"><div class="aq"><span class="mono">${id}</span>${esc(g.q)}</div><div><span class="pill ${v?'prog':''}">${v===true?esc(g.yes||'Yes'):v===false?esc(g.no||'No'):'—'}</span></div></div>`;}
@@ -1936,8 +1992,7 @@ function crDetail(app,asmt,e,done){
   <div class="dsec"><h3><span class="k">02</span>Vendor artifacts</h3>
     ${e.src.map(id=>evidenceHTML(app,id)).join('')}
     ${(P.secretFields||[]).length?`<p class="small muted">Device access credentials were given at submission and are not stored in the portal; obtain them from the vendor contact${P.contact(app)?' ('+esc(P.contact(app))+')':''}.</p>`:''}</div>
-  <div class="dsec"><h3><span class="k">03</span>Procedure and case study repository</h3>
-    ${link?`<p><a href="${esc(link)}" target="_blank" rel="noopener">Open test procedure and case studies for ${esc(goiId(e))} ↗</a></p>`:`<p class="small muted">No repository link is configured. Set it from the applications list (Repository link).</p>`}</div>
+  ${linkSection(linkIdOf(e),canCfg,'03')}
   <div class="dsec"><h3><span class="k">04</span>Verdict</h3>
     ${done?(v?`<div class="row"><span class="pill ${v.v}">${v.v==='pass'?'Pass':'Fail'}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>')
     :`<div class="seg" role="group" aria-label="Verdict"><button class="pass" data-a="t-vd-set" data-k="${k}" data-v="pass" aria-pressed="${draft.v==='pass'}">Pass</button><button class="fail" data-a="t-vd-set" data-k="${k}" data-v="fail" aria-pressed="${draft.v==='fail'}">Fail</button></div>
@@ -2747,8 +2802,13 @@ const A={
     if(ok){S.confirm=false;S.rapp=app.id;S.rfrom='tester';go(P.key+'-report');}},
   async 't-example'(){const app=P.example();const ok=await attempt(()=>MStore.putApp(app.id,app),'Example submission added');if(ok)render();},
   't-settings'(){S.tsettings=!S.tsettings;render();},
-  async 't-save-settings'(){const v=(document.getElementById('cfg-repo').value||'').trim();if(v&&!/^https?:\/\//i.test(v)){toast('Enter a full URL starting with https://');return;}
-    const ok=await attempt(()=>MStore.putConfig({repoTemplate:v}),'Repository link saved');if(ok){S.tsettings=false;render();}},
+  'lnk-edit'(el){S.editLink=el.dataset.id;render();const t=document.getElementById('lnk-one');if(t)t.focus();},
+  'lnk-cancel'(){S.editLink=null;render();},
+  async 'lnk-save'(el){const id=el.dataset.id,v=(document.getElementById('lnk-one').value||'').trim();if(v&&!/^https?:\/\//i.test(v)){toast('Enter a full link starting with https://');return;}
+    const ok=await attempt(()=>MStore.putConfig({repoLinks:{[id]:v}}),v?'Link saved for '+id:'Link removed for '+id);if(ok){S.editLink=null;render();}},
+  'lnk-fill'(){linkFill();},
+  async 'lnk-save-all'(){const c=linkCollect();if(c.bad.length){toast('Enter full links starting with https:// for: '+c.bad.slice(0,6).join(', '));return;}
+    const n=Object.keys(c.patch).length;const ok=await attempt(()=>MStore.putConfig({repoTemplate:c.tpl,repoLinks:c.patch}),n?n+' link'+(n===1?'':'s')+' saved':'Links saved');if(ok){S.tsettings=false;render();}},
   't-obj-edit'(el){S.editObj=el.dataset.k;render();const t=document.getElementById('obj-'+el.dataset.k);if(t)t.focus();},
   't-obj-cancel'(){S.editObj=null;render();},
   async 't-obj-save'(el){const k=el.dataset.k;const t=document.getElementById('obj-'+k);const v=(t&&t.value||'').trim();
@@ -3727,10 +3787,8 @@ function testerList(){
   const tpl=Store.config.repoTemplate||'';
   const canCfg=Store.canEdit!==false;
   return `<div class="section-h"><div class="stack" style="gap:4px"><span class="eyebrow">Tester</span><h2>Submitted applications</h2></div>
-    <div class="row">${canCfg?`<button class="btn" data-a="toggle-settings">Repository link</button>`:''}<button class="btn" data-a="example-tester">Load example submission</button></div></div>
-  ${S.showSettings?`<section class="card stack"><h3>Procedure and case study repository</h3><p class="small muted">Each requirement screen links here. Use <span class="mono">{id}</span> where the requirement ID belongs, for example <span class="mono">https://git.example.in/62443/procedures/{id}</span>. Without <span class="mono">{id}</span> every requirement links to the same page.</p>
-    <div class="field"><label for="cfg-repo">Repository URL</label><input id="cfg-repo" type="url" value="${esc(tpl)}" placeholder="https://…/{id}"></div>
-    <div class="row end"><button class="btn" data-a="toggle-settings">Cancel</button><button class="btn primary" data-a="save-settings">Save link</button></div></section>`:''}
+    <div class="row">${canCfg?`<button class="btn" data-a="toggle-settings">Repository links</button>`:''}<button class="btn" data-a="example-tester">Load example submission</button></div></div>
+  ${S.showSettings?linkPanel(linkReqs(),'toggle-settings'):''}
   ${apps.length?`<div class="tw"><table><thead><tr><th>Reference</th><th>Vendor</th><th>Component</th><th>Level</th><th>Submitted</th><th>Progress</th><th>Status</th>${S.role==='admin'?'<th></th>':''}</tr></thead><tbody>
     ${apps.map(a=>{const asmt=Store.asmts[a.id];const st=appStatus(a,asmt);const c=verdictCounts(a,asmt);
       return `<tr class="clickable" data-a="assess" data-id="${esc(a.id)}"><td class="mono">${esc(a.id)}</td><td>${esc(a.meta?.vendor||'')}</td><td><b>${esc(a.meta?.component||'')}</b><div class="small muted">${esc(a.meta?.model||'')}</div></td><td>SL ${a.sl}</td><td class="small muted">${fmtDay(a.submittedAt)}</td>
@@ -3758,7 +3816,50 @@ function testerApp(){
       <div class="pane-b">${groups.length?groups.map(({f,rs})=>`<div class="frhead">FR${f.n} · ${esc(f.name)}</div>${rs.map(r=>{const x=v[r.k];return `<button class="ritem" data-a="pick-req" data-r="${esc(r.id)}" ${r.id===S.reqId?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(r.id)} · ${esc(r.cr)}</span><span class="rt">${esc(r.title)}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
     <section class="pane">${S.reqId?reqDetail(app,asmt,REQ[S.reqId],done):''}</section>
   </div>`;}
-function repoLink(r){const t=(Store.config.repoTemplate||'').trim();if(!t)return '';return t.includes('{id}')?t.split('{id}').join(encodeURIComponent(r.id)):t;}
+function repoLink(r){return linkInfo(r.id).url;}
+/* repository links: one per requirement, with the old single link kept as the default */
+function linkNorm(x){return String(x||'').toLowerCase().replace(/[\s_\-.]+/g,'');}
+function linkFromTpl(id){const t=((Store.config||{}).repoTemplate||'').trim();if(!t)return '';return t.includes('{id}')?t.split('{id}').join(encodeURIComponent(id)):t;}
+function linkInfo(id){const own=(((Store.config||{}).repoLinks||{})[id]||'').trim();if(own)return {url:own,own:true};const u=linkFromTpl(id);return {url:u,own:false};}
+function linkSection(id,canCfg,num){
+  const L=linkInfo(id);
+  if(S.editLink===id){const own=(((Store.config||{}).repoLinks||{})[id]||'');return `<div class="dsec"><h3><span class="k">${num}</span>Procedure and case study repository</h3>
+    <div class="field"><label for="lnk-one">Link to the test procedure for <span class="mono">${esc(id)}</span></label><input id="lnk-one" type="url" value="${esc(own)}" placeholder="https://…"></div>
+    <p class="help">${((Store.config||{}).repoTemplate||'').trim()?'Leave it empty and save to use the default link for the standard.':'Leave it empty and save to remove the link.'}</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-a="lnk-cancel">Cancel</button><button class="btn primary" data-a="lnk-save" data-id="${esc(id)}">Save link</button></div></div>`;}
+  const btn=canCfg?` <button class="btn sm quiet" data-a="lnk-edit" data-id="${esc(id)}">${L.own?'Change link':'Add link for '+esc(id)}</button>`:'';
+  return `<div class="dsec"><h3><span class="k">${num}</span>Procedure and case study repository</h3>
+    ${L.url?`<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Open test procedure and case studies for ${esc(id)} ↗</a></p><p class="small muted">${L.own?'Link set for this requirement.':'Default link for the standard; this requirement has no link of its own.'}${btn}</p>`
+      :`<p class="small muted">No link has been set for this requirement.${btn||' The administrator can add one from Repository links.'}</p>`}</div>`;}
+function linkPanel(reqs,closeA){
+  const links=(Store.config||{}).repoLinks||{},tpl=(Store.config||{}).repoTemplate||'';
+  const n=reqs.filter(r=>(links[r.id]||'').trim()).length;
+  return `<section class="card stack"><div class="row between"><h3>Procedure and case study repository links</h3><span class="small muted">${n} of ${reqs.length} requirements have their own link</span></div>
+    <p class="small muted">Give each requirement its own link so the tester opens that requirement's procedure directly. You can also add or change a link on the requirement's screen while assessing. A requirement without its own link uses the default link.</p>
+    <div class="lnk-wrap"><table class="lnk-t"><thead><tr><th>Requirement</th><th>Title</th><th>Link to its procedure</th></tr></thead><tbody>
+    ${reqs.map(r=>`<tr><td class="mono nowrap">${esc(r.id)}${r.sub?`<span class="small muted" style="display:block">${esc(r.sub)}</span>`:''}</td><td class="small">${esc(r.title||'')}</td><td><input type="url" data-lnk="${esc(r.id)}" value="${esc(links[r.id]||'')}" placeholder="https://…" aria-label="Link for ${esc(r.id)}"></td></tr>`).join('')}
+    </tbody></table></div>
+    <details class="lnk-bulk"><summary>Paste a list of links</summary>
+      <p class="small muted">One requirement per line: the ID, then its link, separated by a space, tab or comma. Copying two columns from Excel works. Matching rows in the table are filled; review them, then save.</p>
+      <textarea id="lnk-bulk" placeholder="${esc(reqs[0]?reqs[0].id:'ID')}	https://…/procedure-1&#10;${esc(reqs[1]?reqs[1].id:'ID')}	https://…/procedure-2"></textarea>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-a="lnk-fill">Fill the table</button></div></details>
+    <div class="field"><label for="cfg-repo">Default link (used where a requirement has no link of its own; optional)</label><input id="cfg-repo" type="url" value="${esc(tpl)}" placeholder="https://…/{id}"><p class="help">If your repository uses the requirement ID in its addresses, put <span class="mono">{id}</span> where the ID goes, for example <span class="mono">https://…/procedures/{id}</span>.</p></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-a="${closeA}">Cancel</button><button class="btn primary" data-a="lnk-save-all">Save links</button></div></section>`;}
+function linkFill(){
+  const ta=document.getElementById('lnk-bulk');if(!ta)return;
+  const inputs=[...document.querySelectorAll('[data-lnk]')];const byId=new Map(inputs.map(i=>[linkNorm(i.dataset.lnk),i]));
+  let filled=0;const miss=[];
+  ta.value.split(/\r?\n/).forEach(line=>{const m=line.match(/(https?:\/\/\S+)/i);if(!line.trim())return;if(!m){miss.push(line.trim());return;}
+    const id=line.slice(0,m.index).replace(/[\s,;|]+$/,'').trim();const inp=byId.get(linkNorm(id));
+    if(inp){inp.value=m[1].replace(/[,;]+$/,'');inp.classList.add('lnk-new');filled++;}else miss.push(id||line.trim());});
+  toast(filled+' link'+(filled===1?'':'s')+' filled'+(miss.length?'; not matched: '+miss.slice(0,6).join(', ')+(miss.length>6?' …':''):'')+'. Review them, then Save links.');}
+function linkCollect(){
+  const v=(document.getElementById('cfg-repo')||{}).value||'';const bad=[];const links=(Store.config||{}).repoLinks||{},patch={};
+  if(v.trim()&&!/^https?:\/\//i.test(v.trim()))bad.push('Default link');
+  document.querySelectorAll('[data-lnk]').forEach(i=>{const id=i.dataset.lnk,u=i.value.trim();if(u&&!/^https?:\/\//i.test(u))bad.push(id);if(u!==((links[id]||'').trim()))patch[id]=u;});
+  return {tpl:v.trim(),patch,bad};}
+
+function linkReqs(){return REQS.map(r=>({id:r.id,title:r.title,sub:r.cr}));}
 function reqDetail(app,asmt,r,done){
   const v=(asmt.verdicts||{})[r.k];const draft=S.vd[r.k]||(v?{v:v.v,j:v.j}:{v:'',j:''});
   const obj=(Store.config.objectives||{})[r.k];const canCfg=Store.canEdit!==false;
@@ -3773,8 +3874,7 @@ function reqDetail(app,asmt,r,done){
   <div class="dsec"><h3><span class="k">02</span>Vendor artifacts</h3>
     ${r.qs.length?r.qs.map(q=>`<div class="art"><div class="aq"><span class="mono">Q${q}</span>${esc(QUESTIONS[q].t)}</div>${answerView(q,(app.answers||{})[q])}</div>`).join(''):
     `<p class="small muted">No assurance questions are attached to this requirement, so there are no vendor artifacts. Record the verdict from the test performed.</p>`}</div>
-  <div class="dsec"><h3><span class="k">03</span>Procedure and case study repository</h3>
-    ${link?`<p><a href="${esc(link)}" target="_blank" rel="noopener">Open test procedure and case studies for ${esc(r.id)} ↗</a></p>`:`<p class="small muted">No repository link is configured.${canCfg?' Set it from the applications list (Repository link).':''}</p>`}</div>
+  ${linkSection(r.id,canCfg,'03')}
   <div class="dsec"><h3><span class="k">04</span>Verdict</h3>
     ${done?(v?`<div class="row"><span class="pill ${v.v}">${v.v==='pass'?'Pass':'Fail'}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>'):
     `<div class="seg" role="group" aria-label="Verdict"><button class="pass" data-a="vd-set" data-k="${r.k}" data-v="pass" aria-pressed="${draft.v==='pass'}">Pass</button><button class="fail" data-a="vd-set" data-k="${r.k}" data-v="fail" aria-pressed="${draft.v==='fail'}">Fail</button></div>
@@ -4023,8 +4123,13 @@ const A={
   async 'obj-save'(el){const k=el.dataset.k;const t=document.getElementById('obj-'+k);const v=(t&&t.value||'').trim();
     const ok=await attempt(()=>Store.putConfig({objectives:{[k]:v}}),'Objective saved');if(ok){S.editObj=null;render();}},
   'toggle-settings'(){S.showSettings=!S.showSettings;render();},
-  async 'save-settings'(){const v=($('#cfg-repo').value||'').trim();if(v&&!/^https?:\/\//i.test(v)){toast('Enter a full URL starting with https://');return;}
-    const ok=await attempt(()=>Store.putConfig({repoTemplate:v}),'Repository link saved');if(ok){S.showSettings=false;render();}},
+  'lnk-edit'(el){S.editLink=el.dataset.id;render();const t=document.getElementById('lnk-one');if(t)t.focus();},
+  'lnk-cancel'(){S.editLink=null;render();},
+  async 'lnk-save'(el){const id=el.dataset.id,v=(document.getElementById('lnk-one').value||'').trim();if(v&&!/^https?:\/\//i.test(v)){toast('Enter a full link starting with https://');return;}
+    const ok=await attempt(()=>Store.putConfig({repoLinks:{[id]:v}}),v?'Link saved for '+id:'Link removed for '+id);if(ok){S.editLink=null;render();}},
+  'lnk-fill'(){linkFill();},
+  async 'lnk-save-all'(){const c=linkCollect();if(c.bad.length){toast('Enter full links starting with https:// for: '+c.bad.slice(0,6).join(', '));return;}
+    const n=Object.keys(c.patch).length;const ok=await attempt(()=>Store.putConfig({repoTemplate:c.tpl,repoLinks:c.patch}),n?n+' link'+(n===1?'':'s')+' saved':'Links saved');if(ok){S.showSettings=false;render();}},
   'dl-html'(){const d=reportData(S.appId);offerDownload(`62443-4-2_Compliance_Report_${S.appId}.html`,reportStandalone(d),'text/html');},
   'dl-csv'(){const d=reportData(S.appId);offerDownload(`62443-4-2_Compliance_Report_${S.appId}.csv`,reportCSV(d),'text/csv');},
   'map-sl'(el){S.mapSL=+el.dataset.sl;render();},
