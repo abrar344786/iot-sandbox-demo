@@ -3755,6 +3755,10 @@ function uploadField(qn,a,accept,kind,label){
       ${S.uploading===qn?'<span class="small"><b>Processing…</b></span>':''}
     </div>
     ${files.length?`<div class="files">${files.map((f,i)=>fileRow(f,`<button class="btn sm" data-a="file-rm" data-q="${qn}" data-i="${i}">Remove</button>`)).join('')}</div>`:''}</div>`;}
+/* firmware package uploaded with the component details (it also answers Q21) */
+function fwMeta(app){const fs=((app.answers||{})[21]||{}).files||[];
+  if(!fs.length)return '<span class="muted">Firmware package: not uploaded</span>';
+  return `<span class="fwmeta" title="${esc(fs.map(f=>f.name+(f.sha256&&!f.sample?' · SHA-256 '+f.sha256:'')).join('\n'))}">Firmware package: ${fs.map(f=>f.assetId?`<a href="/_blob/${esc(f.assetId)}" target="_blank" rel="noopener">${esc(f.name)}</a>`:`<b>${esc(f.name)}</b>`).join(', ')} <span class="muted">(${fs.map(f=>fmtSize(f.size)).join(', ')})</span></span>`;}
 function fileRow(f,action){
   const ext=(f.name.split('.').pop()||'').toUpperCase().slice(0,4);
   const link=f.assetId?`<a href="/_blob/${esc(f.assetId)}" target="_blank" rel="noopener">${esc(f.name)}</a>`:esc(f.name);
@@ -3827,7 +3831,7 @@ function testerApp(){
   const groups=FRS.map(f=>({f,rs:shown.filter(r=>r.fr===f.k)})).filter(x=>x.rs.length);
   const st=appStatus(app,asmt);
   return `<div class="apphead"><div class="stack" style="gap:6px"><span class="eyebrow">${esc(S.appId)} · submitted ${fmtDay(app.submittedAt)}</span><h2>${esc(app.meta?.component||'')}</h2>
-      <div class="meta"><span>${esc(app.meta?.vendor||'')}</span><span>${esc(app.meta?.model||'')}</span><span>FW ${esc(app.meta?.fw||'—')}</span><span>Declared SL ${app.sl}</span><span class="pill ${st.k}">${st.t}</span></div></div>
+      <div class="meta"><span>${esc(app.meta?.vendor||'')}</span><span>${esc(app.meta?.model||'')}</span><span>FW ${esc(app.meta?.fw||'—')}</span>${fwMeta(app)}<span>Declared SL ${app.sl}</span><span class="pill ${st.k}">${st.t}</span></div></div>
     <div class="row"><button class="btn quiet" data-a="apps">← Applications</button>${done?`<button class="btn primary" data-a="open-report" data-id="${esc(S.appId)}">View compliance report</button>`:`<button class="btn primary" data-a="ask-finish" ${c.done<c.total?'disabled':''}>Submit assessment</button>`}</div></div>
   <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b class="tnum">${c.done} of ${c.total}</b> requirements assessed · <span style="color:var(--pass)" class="tnum">${c.pass} pass</span> · <span style="color:var(--fail)" class="tnum">${c.fail} fail</span></span><span class="small muted">${REQS.length-c.total} excluded by the filters</span></div>
     <div class="progress"><i class="p" style="width:${c.total?c.pass/c.total*100:0}%"></i><i class="f" style="width:${c.total?c.fail/c.total*100:0}%"></i></div></div>
