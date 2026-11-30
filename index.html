@@ -226,6 +226,12 @@ button{font:inherit;color:inherit}
 .hero-logos .sep{width:1px;align-self:stretch;background:var(--line)}
 .foot-brand{display:inline-flex;align-items:center;gap:10px}
 .foot-brand img{height:26px;width:auto}
+.dref .dref-r{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2)}
+.dref .dref-r:first-of-type{border-top:0}
+.dref .dref-b{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dref .did{margin-top:2px}
+pre.cred{margin:2px 0 0;padding:8px 10px;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;font-family:var(--f-mono);font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.did{display:inline-block;font-family:var(--f-mono);font-size:11px;font-weight:500;padding:1px 6px;margin-right:6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);vertical-align:1px;white-space:nowrap}
 .lnk-wrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .lnk-t{width:100%;border-collapse:collapse}
 .lnk-t th{position:sticky;top:0;background:var(--surface-2);z-index:1;text-align:left;font-size:12px;padding:8px 10px}
@@ -1193,6 +1199,8 @@ const Tx=(k,label,o)=>Object.assign({type:'text',k,label},o||{});
 const Fi=(k,label,o)=>Object.assign({type:'file',k,label,accept:'.pdf'},o||{});
 const Nu=(k,label,o)=>Object.assign({type:'num',k,label},o||{});
 const FWPKG='.bin,.img,.hex,.s19,.srec,.uf2,.zip,.tar,.tar.gz';
+/* Embedded Linux firmware images and update bundles */
+const LINUXFW='.swu,.raucb,.mender,.img,.wic,.bin,.itb,.fit,.ubi,.squashfs,.ext4,.zip,.tar,.tar.gz,.tgz,.gz,.ipk,.deb,.rpm';
 const SWPKG='.zip,.tar,.tar.gz,.bin,.img,.fw,.hex,.s19,.srec,.dfu,.pkg,.upd';
 const selOf=a=>(a&&a.sel)||[];
 const has=(a,v)=>selOf(a).includes(v);
@@ -1249,9 +1257,9 @@ const MED_Q=[
   parts:[Mu('sel',['JTAG','SWD','UART'],{other:'Specify other debug interface',none:'None exposed'}),Fi('doc','TRA report or reason (PDF)')]},
  {id:'Q69',sl:1,cr:'CR 3.7\nEDR 3.10 & RE(1)\nEDR 3.14 & RE(1)',t:'Provide documentation of the firmware update mechanism and procedure, and the signed and unsigned firmware update packages.',na:'Device does not support firmware update',
   parts:[Fi('doc','Firmware update mechanism and procedure (PDF)'),
-   {type:'note',k:'fwnote',html:app=>`Signed and unsigned firmware packages: already provided in Step 1 (<span class="mono">${esc(app.files.fwzip.name)}</span>).`,show:(a,app)=>!!app.files.fwzip},
-   Fi('signed','Signed firmware update package',{accept:FWPKG,pkg:1,show:(a,app)=>!app.files.fwzip}),
-   Fi('unsigned','Unsigned firmware update package',{accept:FWPKG,pkg:1,show:(a,app)=>!app.files.fwzip})]},
+   {type:'note',k:'fwnote',html:app=>{const f=app.files||{};return 'Already provided in Step 1: '+[f.fwsig?`signed firmware <span class="mono">${esc(f.fwsig.name)}</span> (Med-D6)`:'',f.fwuns?`unsigned firmware <span class="mono">${esc(f.fwuns.name)}</span> (Med-D7)`:''].filter(Boolean).join(' and ')+'.';},show:(a,app)=>!!((app.files||{}).fwsig||(app.files||{}).fwuns)},
+   Fi('signed','Signed firmware update package',{accept:FWPKG,pkg:1,show:(a,app)=>!(app.files||{}).fwsig}),
+   Fi('unsigned','Unsigned firmware update package',{accept:FWPKG,pkg:1,show:(a,app)=>!(app.files||{}).fwuns})]},
  {id:'Q70',sl:1,cr:'EDR 3.2\nCR 3.4\nEDR 3.10 & RE(1)',gate:'A20',t:'Provide documentation of the software update mechanism and procedure, and the signed and unsigned software update packages.',
   parts:[Fi('doc','Software update mechanism and procedure (PDF)'),Fi('signed','Signed software package',{accept:SWPKG,pkg:1}),Fi('unsigned','Unsigned software package',{accept:SWPKG,pkg:1})]},
  {id:'Q71',sl:1,cr:'CR 3.6',gate:'A19',t:'Provide documentation describing the deterministic output of the automation process and the pre-determined fail-safe state.',parts:[Fi('doc','Deterministic output and fail-safe state (PDF)')]},
@@ -1313,6 +1321,8 @@ const MED_ALWAYS=[['CR','1.5',0,1],['CR','1.10',0,1],['CR','1.12',0,1],['CR','2.
 const srcLabel=id=>id===ALWAYS?(P.alwaysLabel||'All devices · no question'):id;
 const srcList=(e,sep)=>e.src.map(srcLabel).join(sep||', ');
 function crSources(app,full){
+  /* Medical (IEC TR 60601-4-5): only the declared SL selects requirements; Yes/No answers decide which questions are asked, not what is assessed */
+  if(P.slOnly)full=true;
   const m=new Map();
   (P.always||[]).forEach(c=>{if(app.sl&&atLv(c,app.sl))m.set(crKey(c),{num:c.num,re:c.re,edr:c.pre==='EDR',src:[ALWAYS],always:c.sl});});
   const add=(s,id)=>parseCRs(s).forEach(c=>{if(c.sl&&app.sl&&!atLv(c,app.sl))return;const k=crKey(c);const e=m.get(k)||{num:c.num,re:c.re,edr:false,src:[]};if(c.pre==='EDR')e.edr=true;if(!e.src.includes(id))e.src.push(id);m.set(k,e);});
@@ -1361,11 +1371,24 @@ function stripSecrets(app){
   (P.secretFields||[]).forEach(k=>{if(c.dev)delete c.dev[k];});
   (P.secretParts||[]).forEach(([q,k])=>{if(c.ans&&c.ans[q]&&c.ans[q].v)delete c.ans[q].v[k];});
   return c;}
-function persist(){
+const keepsSecrets=()=>!!(P&&P.storeSecrets&&MStore.secretsOK);
+function newSecrets(a){const o={};(P.secretFields||[]).forEach(k=>{const v=((a.dev||{})[k]||'').trim();if(v)o[k]=v;});return o;}
+/* credentials go to their own record (vendor can write, never read back); the application only notes which were given */
+async function saveSecrets(a){
+  if(!keepsSecrets())return true;const fresh=newSecrets(a);if(!Object.keys(fresh).length)return true;
+  const prev=MStore.secrets[a.id]||{};const data=Object.assign({},prev,fresh,{at:new Date().toISOString()});
+  try{await MStore.putSecrets(a.id,data);a.secretsSet=Object.assign({},a.secretsSet||{});Object.keys(fresh).forEach(k=>{a.secretsSet[k]=true;delete a.dev[k];});return true;}
+  catch(e){console.error(e);toast('Credentials could not be saved: '+errText(e));return false;}}
+async function persist(){
   const a=S.app;
   if(!a.id){const d=new Date();a.id=P.idPrefix+'-'+d.getFullYear()+'-'+Math.random().toString(36).slice(2,7).toUpperCase();a.createdAt=d.toISOString();a.createdBy=MStore.me.id||'local';}
   a.updatedAt=new Date().toISOString();
-  return MStore.putApp(a.id,stripSecrets(a)).then(()=>true,e=>{console.error(e);toast(errText(e));return false;});}
+  const isNew=!MStore.apps[a.id];
+  /* an existing draft: store credentials first, while it is still open for the vendor */
+  if(!isNew&&!(await saveSecrets(a)))return false;
+  const ok=await MStore.putApp(a.id,stripSecrets(a)).then(()=>true,e=>{console.error(e);toast(errText(e));return false;});
+  if(ok&&isNew&&keepsSecrets()&&Object.keys(newSecrets(a)).length){if(await saveSecrets(a))await MStore.putApp(a.id,stripSecrets(a)).catch(()=>{});}
+  return ok;}
 function myMedApps(){return Object.values(MStore.apps).filter(a=>MStore.mode!=='shared'||a.createdBy===MStore.me.id).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));}
 function newMedApp(){return {id:null,std:P.std,dev:{},files:{},sl:P.levels?null:1,gates:{},ans:{},status:'draft'};}
 function openMedApp(id){
@@ -1382,8 +1405,9 @@ function openMedApp(id){
 const MED_UPLOADS={
   manual:{label:'Installation and setup manual or User / Operator manual',btn:'Upload manual',accept:'.pdf,.doc,.docx',fi:'DOC',hint:'.pdf, .doc or .docx'},
   cms:{label:'Upload CMS',btn:'Upload CMS',accept:'',fi:'PKG',hint:'Upload the CMS package or installer'},
-  fwbin:{label:'Firmware file (ELF or bin)',btn:'Upload firmware',accept:'.elf,.bin',fi:'BIN',hint:'.elf or .bin · registered by SHA-256 fingerprint'},
-  fwzip:{label:'Firmware package: signed and unsigned (.zip)',btn:'Upload ZIP',accept:'.zip',fi:'ZIP',hint:'.zip · registered by SHA-256 fingerprint'}
+  fwbin:{label:'Bare-metal firmware (ELF or bin)',btn:'Upload firmware',accept:'.elf,.bin',fi:'BIN',hint:'.elf or .bin · stored with the application'},
+  fwsig:{label:'Embedded Linux signed firmware',btn:'Upload signed firmware',accept:LINUXFW,fi:'PKG',hint:'Firmware image or package · stored with the application'},
+  fwuns:{label:'Embedded Linux unsigned firmware',btn:'Upload unsigned firmware',accept:LINUXFW,fi:'PKG',hint:'Firmware image or package · stored with the application'}
 };
 function missing(){return P.missing();}
 function missingMed(){
@@ -1395,16 +1419,43 @@ function missingMed(){
   if(!v.app)e.app='Select the associated application.';
   else if((v.app==='mobile'||v.app==='web')&&!(v.appn||'').trim())e.appn=v.app==='mobile'?'Enter the mobile app name.':'Enter the web app name or URL.';
   else if(v.app==='cms'&&!f.cms)e.cms='Attach the CMS package or installer.';
-  need('defc','Enter the default user / admin credentials.');
+  if(!(v.defc||'').trim()&&!(S.app.secretsSet||{}).defc)e.defc='Enter the default user / admin credentials.';
   if(!v.ftype)e.ftype='Select the firmware type.';
   else if(v.ftype==='bare'&&!f.fwbin)e.fwbin='Attach the firmware file (.elf or .bin).';
-  else if(v.ftype==='linux'&&!f.fwzip)e.fwzip='Attach the firmware .zip.';
+  else if(v.ftype==='linux'){if(!f.fwsig)e.fwsig='Attach the signed firmware.';if(!f.fwuns)e.fwuns='Attach the unsigned firmware.';}
   return e;}
+/* Medical initial-assessment artifacts carry IDs (Med-D1…D7) that are mapped to requirements for the tester */
+const MED_DID={manual:'Med-D1',defc:'Med-D2',root:'Med-D3',boot:'Med-D4',fwbin:'Med-D5',fwsig:'Med-D6',fwuns:'Med-D7'};
+const MED_DNAME={'Med-D1':'User manual','Med-D2':'Default user / admin credentials','Med-D3':'Root shell credentials','Med-D4':'Boot shell credentials','Med-D5':'Bare-metal firmware','Med-D6':'Embedded Linux signed firmware','Med-D7':'Embedded Linux unsigned firmware'};
+const didOf=k=>(P&&P.dids&&P.dids[k])||'';
+const didChip=k=>didOf(k)?`<span class="did">${didOf(k)}</span>`:'';
+/* Requirement ↔ initial-assessment artifact mapping (Requirement-Artifact mapping sheet) */
+const MED_DMAP={'GoI-N-A.01.001':'D2','GoI-N-A.01.002':'D2','GoI-N-A.01.003':'D2','GoI-N-A.02.001':'','GoI-N-A.02.002':'D5 D7','GoI-N-A.03.001':'D2','GoI-N-A.04.001':'D2','GoI-N-A.05.001':'D2 D3','GoI-N-A.05.002':'D3 D5 D7','GoI-N-A.07.001':'D2','GoI-N-A.07.002':'D2','GoI-N-A.07.003':'D2','GoI-N-A.08.001':'','GoI-N-A.09.001':'D2','GoI-N-A.09.002':'D3 D5 D7','GoI-N-A.10.001':'','GoI-N-A.11.001':'D2','GoI-N-A.12.001':'D2','GoI-N-A.14.001':'D3 D5 D7','GoI-N-A.14.002':'D3 D5 D7','GoI-N-B.01.001':'D2 D3','GoI-N-B.01.002':'D2 D3','GoI-N-B.01.003':'D2','GoI-N-B.01.004':'D2','GoI-N-B.01.005':'D2','GoI-N-B.02.001':'','GoI-N-B.04.001':'','GoI-N-B.04.002':'','GoI-N-B.05.001':'D2','GoI-N-B.06.001':'D2','GoI-N-B.07.001':'D2','GoI-N-B.08.001':'D2 D3','GoI-N-B.09.001':'D3','GoI-N-B.09.002':'D2','GoI-N-B.10.001':'','GoI-N-B.11.001':'D3','GoI-N-B.11.002':'D3','GoI-N-B.11.003':'D2 D3','GoI-N-B.12.001':'D2 D3','GoI-N-B.12.002':'D2 D3','GoI-N-B.13.001':'','GoI-N-B.13.002':'D2 D3','GoI-N-C.01.001':'D3 D7','GoI-N-C.01.002':'D3 D7','GoI-N-C.02.001':'D3 D5 D6 D7','GoI-N-C.03.001':'D3','GoI-N-C.03.002':'D3','GoI-N-C.04.001':'D3 D5 D6 D7','GoI-N-C.04.002':'D3 D5 D6 D7','GoI-N-C.04.003':'','GoI-N-C.05.001':'','GoI-N-C.06.001':'D3','GoI-N-C.07.001':'D3','GoI-N-C.08.001':'','GoI-N-C.09.001':'D2 D3','GoI-N-C.09.002':'D2 D3','GoI-N-C.10.001':'D3 D4','GoI-N-C.10.002':'D3 D4','GoI-N-C.11.001':'','GoI-N-C.11.002':'','GoI-N-C.12.001':'D3','GoI-N-C.13.001':'D3','GoI-N-C.14.001':'D4','GoI-N-C.14.002':'D4','GoI-N-D.01.001':'D3 D7','GoI-N-D.01.002':'','GoI-N-D.02.001':'','GoI-N-D.02.002':'','GoI-N-D.02.003':'','GoI-N-D.03.001':'D3 D5 D7','GoI-N-G.01.001':'','GoI-N-G.01.002':'','GoI-N-G.02.001':'D3 D7','GoI-N-G.03.001':'D3','GoI-N-G.03.002':'D3','GoI-N-G.04.001':'D3','GoI-N-G.06.001':'D2','GoI-N-G.06.002':'','GoI-N-G.07.001':'','GoI-N-G.08.001':'D3'};
+const MED_DKEY={D1:'manual',D2:'defc',D3:'root',D4:'boot',D5:'fwbin',D6:'fwsig',D7:'fwuns'};
+function medDRefs(app,e){
+  const gid=goiId(e);if(!(gid in MED_DMAP))return '';
+  const ds=MED_DMAP[gid]?MED_DMAP[gid].split(' '):[];
+  if(!ds.length)return `<div class="art dref"><div class="aq">Initial assessment artifacts</div><div class="small muted">No initial-assessment artifact (Med-D) is mapped to this requirement.</div></div>`;
+  const d=app.dev||{},f=app.files||{},sec=MStore.secrets[app.id]||{},ft=d.ftype;
+  const row=(D,body)=>`<div class="dref-r"><span class="did">Med-${D}</span><div class="dref-b"><b>${esc(MED_DNAME['Med-'+D])}</b>${body}</div></div>`;
+  const fileOrNa=(k,ok,na)=>!ok?`<div class="small muted">${na}</div>`:f[k]?`<div>${fileLink(f[k])} <span class="small muted">· ${esc(fileNote(f[k]))}</span></div>`:'<div class="small muted">Not provided.</div>';
+  const contact=P.contact(app)?' ('+esc(P.contact(app))+')':'';
+  const cred=k=>sec[k]?`<pre class="cred">${esc(sec[k])}</pre><div class="small muted">Shown only to testers and the administrator.</div>`
+    :!keepsSecrets()?`<div class="small muted">Not stored in this portal; obtain it from the vendor contact${contact}.</div>`
+    :(app.secretsSet||{})[k]?`<div class="small muted">Given by the vendor but not available here; obtain it from the vendor contact${contact}.</div>`
+    :`<div class="small muted">Not provided by the vendor.</div>`;
+  const body=D=>{const k=MED_DKEY[D];
+    if(D==='D1')return fileOrNa(k,true);
+    if(D==='D2'||D==='D3'||D==='D4')return cred(k);
+    if(D==='D5')return fileOrNa(k,ft!=='linux','Not applicable: the device runs Embedded Linux (see Med-D6 / Med-D7).');
+    return fileOrNa(k,ft!=='bare','Not applicable: the device uses bare-metal firmware (see Med-D5).');};
+  return `<div class="art dref"><div class="aq">Initial assessment artifacts mapped to this requirement</div>${ds.map(D=>row(D,body(D))).join('')}</div>`;}
+function medDLabel(k){const d=MED_DID[k];return d?d+' · '+MED_DNAME[d]:k;}
 function fld(id,label,ph,o){
   o=o||{};const v=S.app.dev[id]||'';const er=S.errs[id];
   const ctl=o.area?`<textarea id="f-${id}" data-dev="${id}" class="${o.mono?'mono':''}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false">${esc(v)}</textarea>`
     :`<input id="f-${id}" type="${o.type||'text'}" data-dev="${id}" value="${esc(v)}" placeholder="${esc(ph)}">`;
-  return `<div class="field${o.full?' full':''}${er?' bad':''}"><label for="f-${id}" class="${o.req?'req':''}">${label}</label>${ctl}${er?`<span class="err">${esc(er)}</span>`:''}</div>`;}
+  return `<div class="field${o.full?' full':''}${er?' bad':''}"><label for="f-${id}" class="${o.req?'req':''}">${didChip(id)}${label}</label>${ctl}${er?`<span class="err">${esc(er)}</span>`:''}</div>`;}
 function dsel(id,label,opts){
   const v=S.app.dev[id]||'';const er=S.errs[id];
   return `<div class="field full${er?' bad':''}"><label for="f-${id}" class="req">${label}</label>
@@ -1415,12 +1466,13 @@ function upl(key,help){
   const u=UPLOADS[key],f=S.app.files[key],er=S.errs[key];
   const inner=f?fileRow(f,`data-a="file-rm" data-k="${key}"`,u.fi,S.hashing===key)
     :`<span class="muted small">Drag &amp; drop file here</span><label class="btn">${u.btn}<input type="file" hidden ${u.accept?`accept="${u.accept}"`:''} data-up="${key}"></label><span class="small muted">${u.hint}</span>`;
-  return `<div class="field full${er?' bad':''}"><span class="lbl ${u.opt?'':'req'}">${u.label}${u.opt?' <span class="muted small">(optional)</span>':''}</span><div class="drop" data-drop="${key}">${inner}</div>${er?`<span class="err">${esc(er)}</span>`:''}${help?`<span class="help">${help}</span>`:''}</div>`;}
+  return `<div class="field full${er?' bad':''}"><span class="lbl ${u.opt?'':'req'}">${didChip(key)}${u.label}${u.opt?' <span class="muted small">(optional)</span>':''}</span><div class="drop" data-drop="${key}">${inner}</div>${er?`<span class="err">${esc(er)}</span>`:''}${help?`<span class="help">${help}</span>`:''}</div>`;}
 function mDetails(){return P.details();}
+const secPh=(k,ph)=>(S.app.secretsSet||{})[k]&&!((S.app.dev||{})[k]||'').trim()?'Saved: hidden. Type here only to replace it.':ph;
 function mDetailsMed(){
   const v=S.app.dev;const nErr=Object.keys(S.errs).length;
   const appField=(v.app==='mobile'||v.app==='web')?fld('appn',v.app==='mobile'?'Mobile app name':'Web app name or URL',v.app==='mobile'?'e.g. PM Connect (Android / iOS)':'e.g. https://example.com/portal',{req:1,full:1}):v.app==='cms'?upl('cms'):'';
-  const fwField=v.ftype==='bare'?upl('fwbin'):v.ftype==='linux'?upl('fwzip','Put both the signed and the unsigned firmware images in one .zip file. This also answers the firmware packages in Q69.'):'';
+  const fwField=v.ftype==='bare'?upl('fwbin'):v.ftype==='linux'?upl('fwsig','This also answers the signed firmware package in Q69.')+upl('fwuns','This also answers the unsigned firmware package in Q69.'):'';
   return `<section class="card stack" style="gap:20px">
     <div class="stack" style="gap:4px"><h3>Initiate assessment</h3><p class="muted small">Identify the medical device under assessment. Scope is connected medical devices with embedded firmware; standalone software and hospital IT systems are out of scope.</p></div>
     ${nErr?`<div class="banner bad"><b>${nErr} field${nErr>1?'s':''} need${nErr>1?'':'s'} attention.</b><span>Fix the fields marked below, then continue.</span></div>`:''}
@@ -1436,10 +1488,10 @@ function mDetailsMed(){
       ${upl('manual')}
       ${dsel('app','Associated application',[['mobile','Mobile app'],['web','Web app'],['cms','CMS']])}
       ${appField}
-      <div class="sect"><h3>Access credentials</h3><p class="help">Provided for assessment only. Use test credentials, not production ones. Credentials are never saved with the draft.</p></div>
-      ${fld('defc','Default user / admin credentials','e.g. admin / ********  (list each default account on its own line)',{req:1,area:1,full:1,mono:1})}
-      ${fld('root','Root shell access credentials','Username / password or key, and how to reach the shell',{area:1,mono:1})}
-      ${fld('boot','Boot shell access credentials','Bootloader console access details, if any',{area:1,mono:1})}
+      <div class="sect"><h3>Access credentials</h3><p class="help">${keepsSecrets()?'Provided for assessment only. Use test credentials, not production ones. They are saved separately from the application and shown only to the sandbox testers and administrator; you cannot view them again after saving, but you can type new ones to replace them.':'Provided for assessment only. Use test credentials, not production ones. Credentials are never saved with the draft.'}</p></div>
+      ${fld('defc','Default user / admin credentials',secPh('defc','e.g. admin / ********  (list each default account on its own line)'),{req:1,area:1,full:1,mono:1})}
+      ${fld('root','Root shell access credentials',secPh('root','Username / password or key, and how to reach the shell'),{area:1,mono:1})}
+      ${fld('boot','Boot shell access credentials',secPh('boot','Bootloader console access details, if any'),{area:1,mono:1})}
       <div class="sect"><h3>Firmware</h3></div>
       ${dsel('ftype','Firmware type',[['bare','Baremetal / low-level RTOS'],['linux','Embedded Linux / high-end OS']])}
       ${fwField}
@@ -1584,7 +1636,7 @@ function crTable(list){
   return `<div class="tw"><table><thead><tr><th>ID</th>${P.hasRef?'<th>Requirement</th>':''}<th>Title</th><th>Evidence from</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;}
 function medDevCard(app,locked){const d=app.dev||{},f=app.files||{};return `<div class="card stack"><div class="section-h"><h3>Device</h3>${locked?'':'<button class="btn sm" data-a="m-step" data-k="details">Edit</button>'}</div>
       <dl class="kv"><dt>Vendor / OEM</dt><dd>${esc(d.vendor||'—')}</dd><dt>Device</dt><dd>${esc(d.dname||'—')} · ${esc(d.model||'')}</dd><dt>Firmware</dt><dd>${esc(d.fw||'—')} · ${d.ftype==='bare'?'Baremetal / RTOS':d.ftype==='linux'?'Embedded Linux':'—'}</dd>
-      <dt>Application</dt><dd>${d.app==='cms'?'CMS':d.app==='mobile'?'Mobile app':d.app==='web'?'Web app':'—'}${d.appn?' · '+esc(d.appn):''}</dd><dt>Manual</dt><dd>${f.manual?fileLink(f.manual):'—'}</dd><dt>Firmware file</dt><dd>${f.fwzip||f.fwbin?fileLink(f.fwzip||f.fwbin)+((f.fwzip||f.fwbin).sha?`<div class="hash mono small muted" style="overflow-wrap:anywhere">SHA-256 ${esc((f.fwzip||f.fwbin).sha)}</div>`:''):'—'}</dd></dl></div>`;}
+      <dt>Application</dt><dd>${d.app==='cms'?'CMS':d.app==='mobile'?'Mobile app':d.app==='web'?'Web app':'—'}${d.appn?' · '+esc(d.appn):''}</dd><dt>${esc(medDLabel('manual'))}</dt><dd>${f.manual?fileLink(f.manual):'—'}</dd>${['fwbin','fwsig','fwuns'].filter(k=>f[k]).map(k=>`<dt>${esc(medDLabel(k))}</dt><dd>${fileLink(f[k])}${f[k].sha?`<div class="hash mono small muted" style="overflow-wrap:anywhere">SHA-256 ${esc(f[k].sha)}</div>`:''}</dd>`).join('')||'<dt>Firmware file</dt><dd>—</dd>'}</dl></div>`;}
 function mReview(app){
   const locked=app.status==='submitted';
   const items=visibleItems(app);const inc=items.filter(it=>!itemDone(it,app));const devMiss=Object.keys(missing());
@@ -1594,7 +1646,7 @@ function mReview(app){
   let banner;
   if(locked){const st=medStatus(app);const c=medCounts(app);
     banner=`<div class="banner ${st.k==='ok'?'ok':''}"><b>Submitted ${esc(fmtDate(app.submittedAt))}.</b><span>Responses are locked. ${st.k==='ok'?'The compliance report is ready.':st.k==='prog'?`The sandbox lab has assessed ${c.done} of ${c.total} ${P.reqWord}s.`:'Waiting for the sandbox lab to start the assessment.'}${(P.secretFields||[]).length?' Credentials given at submission are not stored in the portal.':''}</span>${st.k==='ok'&&S.view!=='mtester'?`<button class="btn sm primary" data-a="open-report" data-id="${esc(app.id)}" data-from="vendor">View compliance report</button>`:''}</div>`;}
-  else if(!ready)banner=`<div class="banner warn"><b>Not ready to submit.</b><span>${devMiss.length?`Step 1 needs: ${esc(devMiss.length)} field${devMiss.length>1?'s':''}${(P.secretFields||[]).length?' (credentials are not kept between visits — re-enter them)':''}. `:''}${inc.length?`${inc.length} questionnaire item${inc.length>1?'s':''} incomplete: ${inc.map(it=>it.id).join(', ')}.`:''}</span></div>`;
+  else if(!ready)banner=`<div class="banner warn"><b>Not ready to submit.</b><span>${devMiss.length?`Step 1 needs: ${esc(devMiss.length)} field${devMiss.length>1?'s':''}${(P.secretFields||[]).length&&!keepsSecrets()?' (credentials are not kept between visits — re-enter them)':''}. `:''}${inc.length?`${inc.length} questionnaire item${inc.length>1?'s':''} incomplete: ${inc.map(it=>it.id).join(', ')}.`:''}</span></div>`;
   else banner=`<div class="banner info"><b>Everything is answered.</b><span>Check the ${P.reqWord} mapping below, then submit. Responses lock when you submit.</span></div>`;
   const rows=items.map((it,n)=>{const ok=itemDone(it,app);
     const body=itemEls(it,app).map((id,k)=>{const g=MG[id];const a=g?(app.gates[id]===true?esc(g.yes||'Yes'):app.gates[id]===false?esc(g.no||'No'):'<span class="muted">—</span>'):ansSummary(MQI[id],ans(app,id),app);
@@ -1606,7 +1658,7 @@ function mReview(app){
     ${P.levels?`<div class="tile"><b>${lvl(app.sl)}</b><span>declared ${P.levelWord==='Level'?'level':P.levelWord}</span></div>`:''}
     <div class="tile"><b>${yes} / ${gs.length}</b><span>Yes/No questions answered Yes</span></div>
     <div class="tile"><b>${items.length-inc.length} / ${items.length}</b><span>questionnaire items complete</span></div>
-    <div class="tile"><b>${inList.length}</b><span>${P.reqWord}s in scope · ${exList.length} excluded</span></div>
+    <div class="tile"><b>${inList.length}</b><span>${P.slOnly?`${P.reqWord}s assessed at ${esc(lvl(app.sl))}`:`${P.reqWord}s in scope · ${exList.length} excluded`}</span></div>
   </section>
   <section class="grid2">
     ${P.devCard(app,locked)}
@@ -1771,10 +1823,10 @@ const nowISO=()=>new Date().toISOString();
 const fmtDate=iso=>{if(!iso)return '—';try{return new Date(iso).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return iso;}};
 const fmtDay=iso=>{if(!iso)return '—';try{return new Date(iso).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return iso;}};
 function makeStore(name,col){
-  const MKEY='iotsbx.'+name+'.apps.v1',AKEY='iotsbx.'+name+'.asmts.v1',CKEY='iotsbx.'+name+'.config.v1';
+  const MKEY='iotsbx.'+name+'.apps.v1',AKEY='iotsbx.'+name+'.asmts.v1',CKEY='iotsbx.'+name+'.config.v1',SKEY='iotsbx.'+name+'.secrets.v1';
   return {
   mode:'connecting',db:null,user:null,assets:null,downloads:null,me:{id:null},canEdit:null,
-  apps:{},asmts:{},config:{},ready:false,slow:false,queues:{},
+  apps:{},asmts:{},config:{},secrets:{},secretsOK:false,ready:false,slow:false,queues:{},
   async init(){
     const c=window.claude;
     if(!c||typeof c.use!=='function'){this.goLocal();return;}
@@ -1789,10 +1841,12 @@ function makeStore(name,col){
     db.collection(col+'apps').onSnapshot(s=>{const m={};s.docs.forEach(d=>{if(d.exists)m[d.id]=d.data();});this.apps=m;if(!s.metadata.fromCache){clearTimeout(timer);this.slow=false;}this.ready=true;softRender();},onErr);
     db.collection(col+'asmts').onSnapshot(s=>{const m={};s.docs.forEach(d=>{if(d.exists)m[d.id]=d.data();});this.asmts=m;softRender();},onErr);
     db.doc(col+'config/site').onSnapshot(d=>{this.config=d.exists?d.data():{};softRender();},onErr);
+    /* access credentials: only the self-hosted server can keep them from vendors (testers and the administrator read them) */
+    if(c.selfHosted){this.secretsOK=true;db.collection(col+'secrets').onSnapshot(s=>{const m={};s.docs.forEach(d=>{if(d.exists)m[d.id]=d.data();});this.secrets=m;softRender();},()=>{});}
     softRender();
   },
   goLocal(){
-    this.mode='local';this.apps=ls.get(MKEY)||{};this.asmts=ls.get(AKEY)||{};this.config=ls.get(CKEY)||{};
+    this.mode='local';this.apps=ls.get(MKEY)||{};this.asmts=ls.get(AKEY)||{};this.config=ls.get(CKEY)||{};this.secrets=ls.get(SKEY)||{};this.secretsOK=true;
     if(!this.me||!this.me.id)this.me={id:'local'};if(this.canEdit==null)this.canEdit=true;this.ready=true;softRender();},
   _q(key,fn){const p=(this.queues[key]||Promise.resolve()).catch(()=>{}).then(fn);this.queues[key]=p;return p;},
   putApp(id,data){
@@ -1809,9 +1863,14 @@ function makeStore(name,col){
     if(this.mode!=='shared'){ls.set(CKEY,this.config);return Promise.resolve();}
     const full=clone(this.config);
     return this._q('cfg',()=>had?this.db.doc(col+'config/site').update(patch):this.db.doc(col+'config/site').set(full));},
+  putSecrets(id,data){
+    this.secrets[id]=clone(data);
+    if(this.mode!=='shared'){ls.set(SKEY,this.secrets);return Promise.resolve();}
+    /* merge on the server: the vendor cannot read earlier values back, so a partial save must not erase them */
+    return this._q('x:'+id,()=>this.db.doc(col+'secrets/'+id).update(clone(data)));},
   async deleteApp(id){
-    const a=this.apps[id],hadS=!!this.asmts[id];delete this.apps[id];delete this.asmts[id];
-    if(this.mode!=='shared'){ls.set(MKEY,this.apps);ls.set(AKEY,this.asmts);return;}
+    const a=this.apps[id],hadS=!!this.asmts[id];delete this.apps[id];delete this.asmts[id];delete this.secrets[id];
+    if(this.mode!=='shared'){ls.set(MKEY,this.apps);ls.set(AKEY,this.asmts);ls.set(SKEY,this.secrets);return;}
     await this._q('a:'+id,()=>this.db.doc(col+'apps/'+id).delete());
     if(hadS)await this._q('s:'+id,()=>this.db.doc(col+'asmts/'+id).delete()).catch(()=>{});
     if(a&&this.assets)assetIds(a).forEach(x=>{try{Promise.resolve(this.assets.delete(x)).catch(()=>{});}catch(e){}});}
@@ -1855,11 +1914,11 @@ function softRender(force){if(!force&&isTyping()){pendingRender=true;return;}KEE
 window.__sbxHomeRefresh=()=>{if(S.view==='domain')softRender();};
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||t.dataset.prep==null||!P)return;const k=prepKey(),l=new Set(ls.get(k)||[]);if(t.checked)l.add(t.dataset.prep);else l.delete(t.dataset.prep);ls.set(k,[...l]);const op=!!(t.closest('details')||{}).open;render();if(op)document.querySelectorAll('details.prep').forEach(d=>d.open=true);});
 document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender&&!isTyping()){pendingRender=false;softRender(true);}},0);});
-const PKG_RE=/\.(zip|bin|img|hex|s19|srec|uf2|tar|gz|tgz|fw|dfu|pkg|upd)$/i;
+const PKG_RE=/\.(zip|bin|elf|img|wic|hex|s19|srec|uf2|tar|gz|tgz|fw|dfu|pkg|upd|swu|raucb|mender|itb|fit|ubi|squashfs|ext4|ipk|deb|rpm|apk|exe|msi|doc|docx)$/i;
 function pkgType(n){return /\.zip$/i.test(n)?'application/zip':/\.(gz|tgz)$/i.test(n)?'application/gzip':/\.tar$/i.test(n)?'application/x-tar':'application/octet-stream';}
 async function storeAsset(file,rec){
   if(!MStore.assets)return;
-  if(PKG_RE.test(file.name)){
+  if(PKG_RE.test(file.name)||!/\.(pdf|png|jpe?g|csv)$/i.test(file.name)){
     try{const r=await MStore.assets.upload(file,{type:pkgType(file.name)});rec.assetId=r.id;}catch(e){toast(`${file.name} could not be stored (${e&&(e.message||e.code)||'error'}); it is registered by fingerprint only.`);}
     return;}
   if(!/\.(pdf|png|jpe?g|csv)$/i.test(file.name))return;
@@ -1895,7 +1954,8 @@ function exampleMedApp(){
   const t=nowISO();const d=new Date();
   const app={id:'MED-'+d.getFullYear()+'-EX'+Math.random().toString(36).slice(2,5).toUpperCase(),std:MED_STD,example:true,
     dev:{vendor:'Example Medtech Pvt Ltd (sample data)',dname:'PM-500 Patient Monitor (example)',model:'PM-500-12L',hw:'HW 02',fw:'V3.1.0',cp:'Example contact',desc:'Sample application created to demonstrate the workflow. Not a real product.',app:'web',appn:'https://pm500.example.com',ftype:'linux'},
-    files:{manual:EXF('PM-500_User_Manual.pdf',2400000),fwzip:EXF('PM-500_FW_V3.1.0_signed_unsigned.zip',18874368)},
+    files:{manual:EXF('PM-500_User_Manual.pdf',2400000),fwsig:EXF('PM-500_FW_V3.1.0_signed.swu',18874368),fwuns:EXF('PM-500_FW_V3.1.0_unsigned.img',20971520)},
+    secretsSet:{defc:true,root:true,boot:true},
     sl:2,gates:{A11:true,A12:true,A15:true,A16:false,A17:true,A18:false,A19:true,A20:true},ans:{},
     status:'submitted',detailsOk:true,createdBy:MStore.me.id||'local',createdAt:t,updatedAt:t,submittedAt:t};
   const A=app.ans;
@@ -1999,6 +2059,7 @@ function evidenceHTML(app,id){
   if(id===ALWAYS)return `<div class="art"><div class="aq">${esc((P.alwaysLabel||'').split(' · ')[0])}</div><div class="small muted">${esc(P.alwaysNote)} Record the verdict from the test performed.</div></div>`;
   if(MG[id]){const g=MG[id];const v=app.gates[id];return `<div class="art"><div class="aq"><span class="mono">${id}</span>${esc(g.q)}</div><div><span class="pill ${v?'prog':''}">${v===true?esc(g.yes||'Yes'):v===false?esc(g.no||'No'):'—'}</span></div></div>`;}
   const q=MQI[id];
+  if(P.slOnly&&!qVisible(q,app,false))return `<div class="art"><div class="aq"><span class="mono">${id}</span>${esc(qTitle(q,app))}</div><div class="small muted">Not asked: ${esc(exclReason(id,app)||'its condition was not met')}.</div></div>`;
   return `<div class="art"><div class="aq"><span class="mono">${id}</span>${esc(qTitle(q,app))}</div><div class="small">${ansSummary(q,ans(app,id),app)}</div></div>`;}
 function crDetail(app,asmt,e,done){
   const k=vk(e);const v=(asmt.verdicts||{})[k];const draft=S.vd[k]||(v?{v:v.v,j:v.j}:{v:'',j:''});
@@ -2011,8 +2072,9 @@ function crDetail(app,asmt,e,done){
       :obj?`<blockquote>${esc(obj)}</blockquote>${canCfg?`<div><button class="btn sm quiet" data-a="t-obj-edit" data-k="${k}">${P.hasRef?'Edit quoted text':'Edit objective'}</button></div>`:''}`
       :`<p class="small muted">${P.hasRef?'Requirement text has not been added yet.':'Objective statement has not been added yet.'}${canCfg?` <button class="btn sm" data-a="t-obj-edit" data-k="${k}">${P.hasRef?'Add quoted text':'Add objective'}</button>`:''}</p>`}</div>
   <div class="dsec"><h3><span class="k">02</span>Vendor artifacts</h3>
+    ${P.dids?medDRefs(app,e):''}
     ${e.src.map(id=>evidenceHTML(app,id)).join('')}
-    ${(P.secretFields||[]).length?`<p class="small muted">Device access credentials were given at submission and are not stored in the portal; obtain them from the vendor contact${P.contact(app)?' ('+esc(P.contact(app))+')':''}.</p>`:''}</div>
+    ${(P.secretFields||[]).length&&!P.dids?`<p class="small muted">Device access credentials were given at submission and are not stored in the portal; obtain them from the vendor contact${P.contact(app)?' ('+esc(P.contact(app))+')':''}.</p>`:''}</div>
   ${linkSection(linkIdOf(e),canCfg,'03')}
   <div class="dsec"><h3><span class="k">04</span>Verdict</h3>
     ${done?(v?`<div class="row"><span class="pill ${v.v}">${v.v==='pass'?'Pass':'Fail'}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>')
@@ -2033,7 +2095,7 @@ function mTesterApp(){
   const groups=P.groups.map(f=>({f,es:shown.filter(e=>frOf(e)===f)})).filter(x=>x.es.length);
   const cur=inList.find(e=>vk(e)===S.cr);
   return head+`
-  <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b>${c.done} of ${c.total}</b> ${P.reqWord}s assessed · <span style="color:var(--pass)">${c.pass} pass</span> · <span style="color:var(--fail)">${c.fail} fail</span></span><span class="small muted">${exList.length} excluded by the vendor's answers</span></div>${progBar(c)}</div>
+  <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b>${c.done} of ${c.total}</b> ${P.reqWord}s assessed · <span style="color:var(--pass)">${c.pass} pass</span> · <span style="color:var(--fail)">${c.fail} fail</span></span><span class="small muted">${P.slOnly?`Every ${esc(P.reqWord)} at ${esc(lvl(app.sl))}`:`${exList.length} excluded by the vendor's answers`}</span></div>${progBar(c)}</div>
   ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} ${P.reqWord}s have a verdict (${c.pass} pass, ${c.fail} fail). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="t-finish">Submit assessment</button><button class="btn" data-a="t-cancel">Cancel</button></div></div>`:''}
   <div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Requirements</b><div class="seg" role="group"><button data-a="t-filter" data-f="all" aria-pressed="${S.tfilter!=='open'}">All ${inList.length}</button><button data-a="t-filter" data-f="open" aria-pressed="${S.tfilter==='open'}">Outstanding ${c.total-c.done}</button></div></div></div>
@@ -2066,8 +2128,8 @@ function medReportMarkup(d,tn){
       <tfoot><tr><td>Total</td><td class="num">${c.total}</td><td class="num">${c.pass}</td><td class="num">${c.fail}</td><td class="num">${exList.length}</td></tr></tfoot></table></div></div>
     <div class="stack"><h3>Assessed requirements</h3><div class="tw"><table><thead><tr><th>ID</th><th>Requirement</th><th>Evidence</th><th>Verdict</th><th>Justification</th></tr></thead><tbody>
       ${assessed.map(({e,x})=>`<tr><td class="mono nowrap">${esc(goiId(e))}</td><td>${P.hasRef?`<span class="mono nowrap">${esc(crName(e))}</span>`:`<span class="small muted">${P.subOf?esc(P.subOf(e))+' · ':''}${esc(P.groupName(frOf(e)))}</span>`}<div>${esc(crTitle(e))}</div></td><td class="mono small">${esc(srcList(e))}</td><td>${x?`<span class="pill ${x.v}">${x.v==='pass'?'Pass':'Fail'}</span>`:'<span class="pill">No verdict</span>'}</td><td style="min-width:260px;white-space:pre-wrap">${esc(x?x.j:'')}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="stack"><h3>Excluded requirements</h3><div class="tw"><table><thead><tr><th>ID</th><th>Requirement</th><th>Response that excluded it</th></tr></thead><tbody>
-      ${exList.length?exList.map(e=>`<tr class="dim"><td class="mono nowrap">${esc(goiId(e))}</td><td>${P.hasRef?`<span class="mono nowrap">${esc(crName(e))}</span>`:`<span class="small muted">${P.subOf?esc(P.subOf(e))+' · ':''}${esc(P.groupName(frOf(e)))}</span>`}<div>${esc(crTitle(e))}</div></td><td>${esc(e.why.join('; '))}</td></tr>`).join(''):'<tr><td colspan="3" class="muted">None. Every requirement in scope was assessed.</td></tr>'}</tbody></table></div></div>`;}
+    ${P.slOnly?'':`<div class="stack"><h3>Excluded requirements</h3><div class="tw"><table><thead><tr><th>ID</th><th>Requirement</th><th>Response that excluded it</th></tr></thead><tbody>
+      ${exList.length?exList.map(e=>`<tr class="dim"><td class="mono nowrap">${esc(goiId(e))}</td><td>${P.hasRef?`<span class="mono nowrap">${esc(crName(e))}</span>`:`<span class="small muted">${P.subOf?esc(P.subOf(e))+' · ':''}${esc(P.groupName(frOf(e)))}</span>`}<div>${esc(crTitle(e))}</div></td><td>${esc(e.why.join('; '))}</td></tr>`).join(''):'<tr><td colspan="3" class="muted">None. Every requirement in scope was assessed.</td></tr>'}</tbody></table></div></div>`}`;}
 function mReport(){
   const d=medReportData(S.rapp);
   if(!d)return `<div class="card empty"><p>Report not available.</p><button class="btn" data-a="to-landing">Back</button></div>`;
@@ -2543,10 +2605,10 @@ function mDetailsCons(){
       ${upl('manual')}
       ${dsel('app','Associated application',[['mobile','Mobile app'],['web','Web app'],['cms','CMS'],['none','None']])}
       ${appField}
-      <div class="sect"><h3>Access credentials</h3><p class="help">Provided for assessment only. Use test credentials, not production ones. Credentials are never saved with the draft.</p></div>
-      ${fld('defc','Default user / admin credentials','e.g. admin / ********  (list each default account on its own line)',{req:1,area:1,full:1,mono:1})}
-      ${fld('root','Root shell access credentials','Username / password or key, and how to reach the shell',{area:1,mono:1})}
-      ${fld('boot','Boot shell access credentials','Bootloader console access details, if any',{area:1,mono:1})}
+      <div class="sect"><h3>Access credentials</h3><p class="help">${keepsSecrets()?'Provided for assessment only. Use test credentials, not production ones. They are saved separately from the application and shown only to the sandbox testers and administrator; you cannot view them again after saving, but you can type new ones to replace them.':'Provided for assessment only. Use test credentials, not production ones. Credentials are never saved with the draft.'}</p></div>
+      ${fld('defc','Default user / admin credentials',secPh('defc','e.g. admin / ********  (list each default account on its own line)'),{req:1,area:1,full:1,mono:1})}
+      ${fld('root','Root shell access credentials',secPh('root','Username / password or key, and how to reach the shell'),{area:1,mono:1})}
+      ${fld('boot','Boot shell access credentials',secPh('boot','Bootloader console access details, if any'),{area:1,mono:1})}
       <div class="sect"><h3>Firmware & software installed on the device</h3><p class="help">Asked once, at registration. Debug and older version firmware are optional.</p></div>
       ${dsel('ftype','Device class',[['low','Low-end device (baremetal / RTOS)'],['high','High-end device (embedded Linux / rich OS)']])}
       ${fw}
@@ -2605,7 +2667,7 @@ const MED_SECRET_PARTS=[['Q45','cred'],['Q60','wifi']];
 const PROF={
   medical:{key:'medical',std:MED_STD,idPrefix:'MED',levels:true,store:MED_STORE,
     steps:[['details','Device details'],['sl','Security Level'],['quest','Questionnaire'],['review','Review & submit']],
-    gates:MED_GATES,qs:MED_Q,items:MED_ITEMS,always:MED_ALWAYS,uploads:MED_UPLOADS,secretFields:['defc','root','boot'],secretParts:MED_SECRET_PARTS,
+    gates:MED_GATES,qs:MED_Q,items:MED_ITEMS,always:MED_ALWAYS,uploads:MED_UPLOADS,secretFields:['defc','root','boot'],secretParts:MED_SECRET_PARTS,dids:MED_DID,storeSecrets:true,slOnly:true,
     parse:parseCRsMed,labelOf:crLabelMed,sortKey:crSortMed,idOf:goiIdMed,titleOf:crTitleMed,refOf:crNameMed,hasRef:true,reqWord:'CR',untitled:'',
     groups:[1,2,3,4,5,6,7],groupOf:e=>+e.num.split('.')[0],groupName:f=>`FR ${f} · ${FRN[f]}`,groupWord:'Functional requirement',alwaysLabel:'All devices · no question',alwaysNote:'No vendor question is mapped to this requirement; it applies at the declared SL regardless of the questionnaire answers.',objWord:'Requirement text quoted from the standard',
     mapNote:'From the CR column of the questionnaire',idExample:'GoI-N-B.01.004',
@@ -2614,9 +2676,9 @@ const PROF={
     stepsText:'Four steps: device details, Security Level, the questionnaire, and review &amp; submit.',
     vendorLane:['Device details','Security Level','Questionnaire (A11–A20 + Q44–Q83)'],heroFigs:()=>medHeroFigs(),
     vendorTitle:'Submit your medical device for security assessment',
-    vendorLead:'Describe the device, declare the target Security Level, then answer one questionnaire: Yes/No questions decide what applies, and follow-ups collect the evidence for each requirement. You can save and come back at any time until you submit.',
+    vendorLead:'Describe the device, declare the target Security Level, then answer one questionnaire: Yes/No questions decide which follow-up questions are asked, and the follow-ups collect the evidence. Every requirement at your Security Level is assessed. You can save and come back at any time until you submit.',
     adminTitle:'Medical device security assessment',
-    adminLead:'Vendors describe the device, declare a Security Level and answer one questionnaire whose Yes/No questions decide which CRs apply. Testers assess every CR in scope and issue the compliance report.',
+    adminLead:'Vendors describe the device, declare a Security Level and answer one questionnaire; the Yes/No questions only decide which follow-up questions are asked. Testers assess every CR at the declared Security Level and issue the compliance report.',
     devName:a=>(a.dev||{}).dname||'',devVendor:a=>(a.dev||{}).vendor||'',devSub:a=>{const d=a.dev||{};return [d.model,d.fw?'FW '+d.fw:''].filter(Boolean);},
     contact:a=>(a.dev||{}).cp||'',levelLabel:a=>a.sl?'SL '+a.sl:'—',
     reportKV:a=>{const m=a.dev||{};return [['Model / order no.',m.model],['Hardware / firmware',(m.hw||'—')+' / '+(m.fw||'—')],['Declared Security Level','SL '+a.sl]];},
@@ -2763,7 +2825,7 @@ const A={
   'to-landing'(){if(S.app&&S.app.id&&S.app.status!=='submitted')persist();S.app=null;S.confirm=false;go(P.key+'-portal');},
   'file-rm'(el){dropAsset(S.app.files[el.dataset.k]);delete S.app.files[el.dataset.k];render();},
   'qfile-rm'(el){const a=qa(el.dataset.q);if(a.files){dropAsset(a.files[el.dataset.k]);delete a.files[el.dataset.k];}render();},
-  async 'save-draft'(){const ok=await persist();render();if(ok)toast(`Draft ${S.app.id} saved. Credentials are not kept — re-enter them before you submit.`);},
+  async 'save-draft'(){const ok=await persist();render();if(ok)toast(keepsSecrets()?`Draft ${S.app.id} saved. Credentials are saved separately for the testers.`:`Draft ${S.app.id} saved. Credentials are not kept — re-enter them before you submit.`);},
   'dev-continue'(){
     S.errs=missing();
     if(Object.keys(S.errs).length){render();const first=document.querySelector('.field.bad');if(first)first.scrollIntoView({block:'center'});return;}
@@ -2824,7 +2886,9 @@ const A={
     const app=MStore.apps[S.tapp];const c=medCounts(app);if(c.done<c.total){toast('Every requirement needs a verdict first.');return;}
     const t=nowISO();const ok=await attempt(()=>MStore.putAsmt(app.id,{status:'completed',completedAt:t,summary:{assessed:c.total,pass:c.pass,fail:c.fail},updatedAt:t}),'Assessment submitted. Compliance report generated.');
     if(ok){S.confirm=false;S.rapp=app.id;S.rfrom='tester';go(P.key+'-report');}},
-  async 't-example'(){const app=P.example();const ok=await attempt(()=>MStore.putApp(app.id,app),'Example submission added');if(ok)render();},
+  async 't-example'(){const app=P.example();const ok=await attempt(()=>MStore.putApp(app.id,app),'Example submission added');
+    if(ok&&keepsSecrets()&&app.secretsSet)await MStore.putSecrets(app.id,{defc:'admin / Admin@2024  (sample data)\nclinician / Clin@2024',root:'root / R00t#pm500 over SSH on port 22  (sample data)',boot:'U-Boot console on UART J7 at 115200 baud, no password  (sample data)'}).catch(()=>{});
+    if(ok)render();},
   't-settings'(){S.tsettings=!S.tsettings;render();},
   'lnk-edit'(el){S.editLink=el.dataset.id;render();const t=document.getElementById('lnk-one');if(t)t.focus();},
   'lnk-cancel'(){S.editLink=null;render();},
@@ -2848,6 +2912,7 @@ const A={
   'm-cancel'(){S.confirm=false;render();},
   async 'm-submit'(){
     const app=S.app;if(Object.keys(missing()).length||visibleItems(app).some(it=>!itemDone(it,app))){S.confirm=false;toast('Some answers are incomplete.');render();return;}
+    if(MStore.apps[app.id]&&!(await saveSecrets(app))){S.confirm=false;render();return;}
     app.status='submitted';app.submittedAt=new Date().toISOString();S.confirm=false;
     if(!(await persist())){app.status='draft';delete app.submittedAt;render();return;}
     render();window.scrollTo(0,0);toast(`${app.id} submitted for assessment.`);
@@ -2879,7 +2944,7 @@ root.addEventListener('change',e=>{
   if(t.dataset.amapg){S.amapG=t.value;render();return;}
   if(!S.app)return;
   if(t.dataset.dev&&t.tagName==='SELECT'){S.app.dev[t.dataset.dev]=t.value;delete S.errs[t.dataset.dev];
-    if(t.dataset.dev==='app'){delete S.errs.appn;delete S.errs.cms;} if(t.dataset.dev==='ftype'){delete S.errs.fwbin;delete S.errs.fwzip;}
+    if(t.dataset.dev==='app'){delete S.errs.appn;delete S.errs.cms;} if(t.dataset.dev==='ftype'){delete S.errs.fwbin;delete S.errs.fwsig;delete S.errs.fwuns;}
     render();return;}
   if(t.dataset.up){addFile(t.dataset.up,t.files&&t.files[0]);t.value='';return;}
   if(t.dataset.qup){const [q,k]=t.dataset.qup.split('|');addQFile(q,k,t.files&&t.files[0]);t.value='';return;}
