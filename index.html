@@ -1511,7 +1511,7 @@ function mQuest(app){
   const items=visibleItems(app);const it=curItem(app);const done=items.filter(x=>itemDone(x,app)).length;
   return `<div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Questionnaire${P.levels?' · '+lvl(app.sl):''}</b><span class="small muted">${done} / ${items.length}</span></div><div class="progress"><i style="width:${items.length?done/items.length*100:0}%"></i></div></div>
-      <div class="pane-b">${items.map((x,n)=>`<button class="qitem" data-a="goto-q" data-q="${x.id}" ${x.id===it.id?'aria-current="true"':''}><span class="qn">${n+1}. ${x.id}</span><span class="qt">${esc(elTitle(x.id,app))}</span><span class="dot ${itemDone(x,app)?'ok':''}"></span></button>`).join('')}</div></aside>
+      <div class="pane-b" data-keep="pane-b">${items.map((x,n)=>`<button class="qitem" data-a="goto-q" data-q="${x.id}" ${x.id===it.id?'aria-current="true"':''}><span class="qn">${n+1}. ${x.id}</span><span class="qt">${esc(elTitle(x.id,app))}</span><span class="dot ${itemDone(x,app)?'ok':''}"></span></button>`).join('')}</div></aside>
     ${itemCard(it,app)}
   </div>`;}
 
@@ -1834,10 +1834,27 @@ function errText(e){
 async function attempt(fn,ok){try{await fn();if(ok)toast(ok);return true;}catch(e){console.error(e);toast(errText(e));softRender(true);return false;}}
 let pendingRender=false;
 function isTyping(){const a=document.activeElement;return a&&root.contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&/^(text|email|number|url|search)$/.test(a.type))||a.tagName==='SELECT');}
-function softRender(force){if(!force&&isTyping()){pendingRender=true;return;}render();}
+/* Live updates from other users (a vendor answering on another PC, a tester saving) redraw the page.
+   Keep what this user typed since their last click, and which sections were open and scrolled, through those redraws. */
+const KEEP={dirty:new Map(),soft:false};
+function keepKey(el){const d=el.dataset||{};return el.id?'#'+el.id:d.lnk!=null?'lnk:'+d.lnk:d.f?'f:'+d.f:el.name?'n:'+el.name:'';}
+root.addEventListener('input',e=>{const t=e.target;if(!t||!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||/^(checkbox|radio|file)$/.test(t.type))return;const k=keepKey(t);if(k)KEEP.dirty.set(k,t.value);},true);
+function keepSel(k){return '[data-keep="'+String(k).replace(/["\\]/g,'\\$&')+'"]';}
+function keepCapture(scope){const st={open:[],scroll:[]};if(!scope)return st;
+  scope.querySelectorAll('[data-keep]').forEach(el=>{const k=el.dataset.keep;if(el.tagName==='DETAILS'&&el.open)st.open.push(k);if(el.scrollTop)st.scroll.push([k,el.scrollTop]);});return st;}
+function keepRestore(scope,st){if(!scope||!st)return;
+  if(KEEP.dirty.size)scope.querySelectorAll('input,textarea,select').forEach(el=>{if(/^(checkbox|radio|file)$/.test(el.type))return;const k=keepKey(el);
+    if(k&&KEEP.dirty.has(k)&&el.value!==KEEP.dirty.get(k)){el.value=KEEP.dirty.get(k);if(el.dataset&&el.dataset.lnk!=null)el.classList.add('lnk-new');}});
+  st.open.forEach(k=>{const d=scope.querySelector(keepSel(k));if(d)d.open=true;});
+  st.scroll.forEach(([k,y])=>{const d=scope.querySelector(keepSel(k));if(d)d.scrollTop=y;});}
+function keepPrune(scope){if(!scope||!KEEP.dirty.size)return;const seen=new Map();
+  scope.querySelectorAll('input,textarea,select').forEach(el=>{const k=keepKey(el);if(k)seen.set(k,el.value);});
+  [...KEEP.dirty.keys()].forEach(k=>{if(!seen.has(k)||seen.get(k)!==KEEP.dirty.get(k))KEEP.dirty.delete(k);});}
+window.__sbxKeep={capture:keepCapture,restore:keepRestore,prune:keepPrune,soft:()=>KEEP.soft,mark:(k,v)=>KEEP.dirty.set(k,v)};
+function softRender(force){if(!force&&isTyping()){pendingRender=true;return;}KEEP.soft=true;try{render();}finally{KEEP.soft=false;}}
 window.__sbxHomeRefresh=()=>{if(S.view==='domain')softRender();};
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||t.dataset.prep==null||!P)return;const k=prepKey(),l=new Set(ls.get(k)||[]);if(t.checked)l.add(t.dataset.prep);else l.delete(t.dataset.prep);ls.set(k,[...l]);const op=!!(t.closest('details')||{}).open;render();if(op)document.querySelectorAll('details.prep').forEach(d=>d.open=true);});
-document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender&&!isTyping()){pendingRender=false;render();}},0);});
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender&&!isTyping()){pendingRender=false;softRender(true);}},0);});
 async function storeAsset(file,rec){
   if(!MStore.assets||!/\.(pdf|png|jpe?g|csv)$/i.test(file.name))return;
   if(file.size>20*1024*1024){toast(`${file.name} is over 20 MB; it is registered by fingerprint only.`);return;}
@@ -1946,10 +1963,10 @@ function linkPanel(reqs,closeA){
   const n=reqs.filter(r=>(links[r.id]||'').trim()).length;
   return `<section class="card stack"><div class="row between"><h3>Procedure and case study repository links</h3><span class="small muted">${n} of ${reqs.length} requirements have their own link</span></div>
     <p class="small muted">Give each requirement its own link so the tester opens that requirement's procedure directly. You can also add or change a link on the requirement's screen while assessing.</p>
-    <div class="lnk-wrap"><table class="lnk-t"><thead><tr><th>Requirement</th><th>Title</th><th>Link to its procedure</th></tr></thead><tbody>
+    <div class="lnk-wrap" data-keep="lnk-wrap"><table class="lnk-t"><thead><tr><th>Requirement</th><th>Title</th><th>Link to its procedure</th></tr></thead><tbody>
     ${reqs.map(r=>`<tr><td class="mono nowrap">${esc(r.id)}${r.sub?`<span class="small muted" style="display:block">${esc(r.sub)}</span>`:''}</td><td class="small">${esc(r.title||'')}</td><td><input type="url" data-lnk="${esc(r.id)}" value="${esc(links[r.id]||'')}" placeholder="https://…" aria-label="Link for ${esc(r.id)}"></td></tr>`).join('')}
     </tbody></table></div>
-    <details class="lnk-bulk"><summary>Paste a list of links</summary>
+    <details class="lnk-bulk" data-keep="lnk-bulk"><summary>Paste a list of links</summary>
       <p class="small muted">One requirement per line: the ID, then its link, separated by a space, tab or comma. Copying two columns from Excel works. Matching rows in the table are filled; review them, then save.</p>
       <textarea id="lnk-bulk" placeholder="${esc(reqs[0]?reqs[0].id:'ID')}	https://…/procedure-1&#10;${esc(reqs[1]?reqs[1].id:'ID')}	https://…/procedure-2"></textarea>
       <div class="row" style="justify-content:flex-end"><button class="btn" data-a="lnk-fill">Fill the table</button></div></details>
@@ -1960,7 +1977,8 @@ function linkFill(){
   let filled=0;const miss=[];
   ta.value.split(/\r?\n/).forEach(line=>{const m=line.match(/(https?:\/\/\S+)/i);if(!line.trim())return;if(!m){miss.push(line.trim());return;}
     const id=line.slice(0,m.index).replace(/[\s,;|]+$/,'').trim();const inp=byId.get(linkNorm(id));
-    if(inp){inp.value=m[1].replace(/[,;]+$/,'');inp.classList.add('lnk-new');filled++;}else miss.push(id||line.trim());});
+    if(inp){inp.value=m[1].replace(/[,;]+$/,'');inp.classList.add('lnk-new');if(window.__sbxKeep)window.__sbxKeep.mark('lnk:'+inp.dataset.lnk,inp.value);filled++;}else miss.push(id||line.trim());});
+  if(window.__sbxKeep)window.__sbxKeep.mark('#lnk-bulk',ta.value);
   toast(filled+' link'+(filled===1?'':'s')+' filled'+(miss.length?'; not matched: '+miss.slice(0,6).join(', ')+(miss.length>6?' …':''):'')+'. Review them, then Save links.');}
 function linkCollect(){
   const bad=[];const links=(MStore.config||{}).repoLinks||{},patch={};
@@ -2013,7 +2031,7 @@ function mTesterApp(){
   ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} ${P.reqWord}s have a verdict (${c.pass} pass, ${c.fail} fail). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="t-finish">Submit assessment</button><button class="btn" data-a="t-cancel">Cancel</button></div></div>`:''}
   <div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Requirements</b><div class="seg" role="group"><button data-a="t-filter" data-f="all" aria-pressed="${S.tfilter!=='open'}">All ${inList.length}</button><button data-a="t-filter" data-f="open" aria-pressed="${S.tfilter==='open'}">Outstanding ${c.total-c.done}</button></div></div></div>
-      <div class="pane-b">${groups.length?groups.map(({f,es})=>`<div class="frhead">${esc(P.groupName(f))}</div>${es.map((e,ix)=>{const x=v[vk(e)];const sh=P.subheads&&(ix===0||P.subOf(es[ix-1])!==P.subOf(e))?`<div class="subhead"><span class="mono">${esc(P.subOf(e))}</span> ${esc(crTitle(e))}</div>`:'';return sh+`<button class="ritem" data-a="t-pick" data-k="${vk(e)}" ${vk(e)===S.cr?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(goiId(e))}${P.hasRef?' · '+esc(crName(e)):''}</span><span class="rt">${esc(P.objInList?(((MStore.config.objectives||{})[vk(e)])||'Objective to be added'):(crTitle(e)||P.untitled))}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
+      <div class="pane-b" data-keep="pane-b">${groups.length?groups.map(({f,es})=>`<div class="frhead">${esc(P.groupName(f))}</div>${es.map((e,ix)=>{const x=v[vk(e)];const sh=P.subheads&&(ix===0||P.subOf(es[ix-1])!==P.subOf(e))?`<div class="subhead"><span class="mono">${esc(P.subOf(e))}</span> ${esc(crTitle(e))}</div>`:'';return sh+`<button class="ritem" data-a="t-pick" data-k="${vk(e)}" ${vk(e)===S.cr?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(goiId(e))}${P.hasRef?' · '+esc(crName(e)):''}</span><span class="rt">${esc(P.objInList?(((MStore.config.objectives||{})[vk(e)])||'Objective to be added'):(crTitle(e)||P.untitled))}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
     <section class="pane">${cur?crDetail(app,asmt,cur,done):''}</section>
   </div>`;}
 
@@ -2681,11 +2699,13 @@ function footer(){
 }
 function render(){
   const fid=document.activeElement&&document.activeElement.id;
+  const keepSt=KEEP.soft?keepCapture(root):null;
   let v=S.view;
   window.__ICS_ACTIVE=(v==='ics');
   if(v==='ics'){
     root.innerHTML=header()+`<main class="wrap" id="ics" data-ics></main>`+footer();
     if(window.__ICS)window.__ICS.render();
+    if(keepSt)keepRestore(root,keepSt);
     return;}
   if(['massess','mtester','mmap','mreport'].includes(v)&&!S.mrole)v='mlanding';
   if(v==='massess'&&S.mrole==='tester')v='mlanding';
@@ -2693,6 +2713,7 @@ function render(){
   const body=v==='domain'?domainView():v==='standard'?standardView():v==='mlanding'?medLanding():v==='massess'?medApp():v==='mtester'?(S.tapp?mTesterApp():mTesterList()):v==='mmap'?mapView():v==='mreport'?mReport():demoView();
   const banner=MStore.mode==='local'&&['mlanding','massess','mtester','mmap','mreport'].includes(v)&&S.mrole?`<div class="banner warn"><b>Local demo.</b><span>Applications and verdicts are saved in this browser only, on this computer. Use the hosted sandbox to share them between vendors and testers.</span></div>`:'';
   root.innerHTML=header()+`<main class="wrap">${banner}${body}</main>`+footer();
+  if(keepSt)keepRestore(root,keepSt);else keepPrune(root);
   if(fid){const el=document.getElementById(fid);if(el)try{el.focus({preventScroll:true});}catch(e){}}
 }
 function refreshQStatus(){
@@ -3424,14 +3445,17 @@ const root=$('#app');
    ================================================================ */
 let pendingRender=false;
 function isTyping(){const a=document.activeElement;return a&&root.contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&/^(text|email|number|url|search)$/.test(a.type))||a.tagName==='SELECT');}
-function softRender(force){if(!force&&isTyping()){pendingRender=true;return;}render();}
-document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender&&!isTyping()){pendingRender=false;render();}},0);});
+let icsSoft=false;
+function softRender(force){if(!force&&isTyping()){pendingRender=true;return;}icsSoft=true;try{render();}finally{icsSoft=false;}}
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(pendingRender&&!isTyping()){pendingRender=false;softRender(true);}},0);});
 
 function render(){
   if(!window.__ICS_ACTIVE){if(window.__sbxHomeRefresh)window.__sbxHomeRefresh();return;}
   const host=document.getElementById('ics'),hdr=document.getElementById('ics-hdr');if(!host)return;
   const fid=document.activeElement&&document.activeElement.id;
+  const K=window.__sbxKeep,soft=K&&(icsSoft||K.soft()),keepSt=soft?K.capture(host):null;
   host.innerHTML=body();if(hdr)hdr.innerHTML=headerSlot();
+  if(keepSt)K.restore(host,keepSt);else if(K)K.prune(host);
   if(fid){const el=document.getElementById(fid);if(el)try{el.focus({preventScroll:true});}catch(e){}}
 }
 function headerSlot(){
@@ -3690,7 +3714,7 @@ function stepAssurance(d){
   return `<div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Assurance questions</b><span class="small muted tnum">${done} / ${qs.length}</span></div>
       <div class="progress"><i class="p" style="width:${qs.length?done/qs.length*100:0}%"></i></div></div>
-      <div class="pane-b">${qs.map((q,i)=>`<button class="qitem" data-a="goto-q" data-i="${i}" ${i===S.qi?'aria-current="true"':''}><span class="qn">Q${q}</span><span class="qt">${esc(QUESTIONS[q].t)}</span><span class="dot ${qComplete(q,(d.answers||{})[q])?'ok':''}"></span></button>`).join('')}</div></aside>
+      <div class="pane-b" data-keep="pane-b">${qs.map((q,i)=>`<button class="qitem" data-a="goto-q" data-i="${i}" ${i===S.qi?'aria-current="true"':''}><span class="qn">Q${q}</span><span class="qt">${esc(QUESTIONS[q].t)}</span><span class="dot ${qComplete(q,(d.answers||{})[q])?'ok':''}"></span></button>`).join('')}</div></aside>
     <section class="card qcard">${questionForm(qn,a,d)}
       <div class="qfoot"><button class="btn quiet" data-a="q-prev">← ${S.qi===0?'Applicability':'Previous'}</button>
       <div class="row">${qComplete(qn,a)?'':`<span class="small muted">${esc(missingFor(qn,a))}</span>`}<button class="btn primary" data-a="q-save" data-q="${qn}">${S.qi===qs.length-1?'Save & Review →':'Save & Continue →'}</button></div></div>
@@ -3810,7 +3834,7 @@ function testerApp(){
   ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} requirements have a verdict (${c.pass} pass, ${c.fail} fail). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="finish">Submit assessment</button><button class="btn" data-a="cancel-confirm">Cancel</button></div></div>`:''}
   <div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Requirement list</b><div class="seg" role="group"><button data-a="filter" data-f="all" aria-pressed="${S.filter==='all'}">All ${reqs.length}</button><button data-a="filter" data-f="open" aria-pressed="${S.filter==='open'}">Outstanding ${c.total-c.done}</button></div></div></div>
-      <div class="pane-b">${groups.length?groups.map(({f,rs})=>`<div class="frhead">FR${f.n} · ${esc(f.name)}</div>${rs.map(r=>{const x=v[r.k];return `<button class="ritem" data-a="pick-req" data-r="${esc(r.id)}" ${r.id===S.reqId?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(r.id)} · ${esc(r.cr)}</span><span class="rt">${esc(r.title)}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
+      <div class="pane-b" data-keep="pane-b">${groups.length?groups.map(({f,rs})=>`<div class="frhead">FR${f.n} · ${esc(f.name)}</div>${rs.map(r=>{const x=v[r.k];return `<button class="ritem" data-a="pick-req" data-r="${esc(r.id)}" ${r.id===S.reqId?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(r.id)} · ${esc(r.cr)}</span><span class="rt">${esc(r.title)}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
     <section class="pane">${S.reqId?reqDetail(app,asmt,REQ[S.reqId],done):''}</section>
   </div>`;}
 function repoLink(r){return linkInfo(r.id).url;}
@@ -3832,10 +3856,10 @@ function linkPanel(reqs,closeA){
   const n=reqs.filter(r=>(links[r.id]||'').trim()).length;
   return `<section class="card stack"><div class="row between"><h3>Procedure and case study repository links</h3><span class="small muted">${n} of ${reqs.length} requirements have their own link</span></div>
     <p class="small muted">Give each requirement its own link so the tester opens that requirement's procedure directly. You can also add or change a link on the requirement's screen while assessing.</p>
-    <div class="lnk-wrap"><table class="lnk-t"><thead><tr><th>Requirement</th><th>Title</th><th>Link to its procedure</th></tr></thead><tbody>
+    <div class="lnk-wrap" data-keep="lnk-wrap"><table class="lnk-t"><thead><tr><th>Requirement</th><th>Title</th><th>Link to its procedure</th></tr></thead><tbody>
     ${reqs.map(r=>`<tr><td class="mono nowrap">${esc(r.id)}${r.sub?`<span class="small muted" style="display:block">${esc(r.sub)}</span>`:''}</td><td class="small">${esc(r.title||'')}</td><td><input type="url" data-lnk="${esc(r.id)}" value="${esc(links[r.id]||'')}" placeholder="https://…" aria-label="Link for ${esc(r.id)}"></td></tr>`).join('')}
     </tbody></table></div>
-    <details class="lnk-bulk"><summary>Paste a list of links</summary>
+    <details class="lnk-bulk" data-keep="lnk-bulk"><summary>Paste a list of links</summary>
       <p class="small muted">One requirement per line: the ID, then its link, separated by a space, tab or comma. Copying two columns from Excel works. Matching rows in the table are filled; review them, then save.</p>
       <textarea id="lnk-bulk" placeholder="${esc(reqs[0]?reqs[0].id:'ID')}	https://…/procedure-1&#10;${esc(reqs[1]?reqs[1].id:'ID')}	https://…/procedure-2"></textarea>
       <div class="row" style="justify-content:flex-end"><button class="btn" data-a="lnk-fill">Fill the table</button></div></details>
@@ -3846,7 +3870,8 @@ function linkFill(){
   let filled=0;const miss=[];
   ta.value.split(/\r?\n/).forEach(line=>{const m=line.match(/(https?:\/\/\S+)/i);if(!line.trim())return;if(!m){miss.push(line.trim());return;}
     const id=line.slice(0,m.index).replace(/[\s,;|]+$/,'').trim();const inp=byId.get(linkNorm(id));
-    if(inp){inp.value=m[1].replace(/[,;]+$/,'');inp.classList.add('lnk-new');filled++;}else miss.push(id||line.trim());});
+    if(inp){inp.value=m[1].replace(/[,;]+$/,'');inp.classList.add('lnk-new');if(window.__sbxKeep)window.__sbxKeep.mark('lnk:'+inp.dataset.lnk,inp.value);filled++;}else miss.push(id||line.trim());});
+  if(window.__sbxKeep)window.__sbxKeep.mark('#lnk-bulk',ta.value);
   toast(filled+' link'+(filled===1?'':'s')+' filled'+(miss.length?'; not matched: '+miss.slice(0,6).join(', ')+(miss.length>6?' …':''):'')+'. Review them, then Save links.');}
 function linkCollect(){
   const bad=[];const links=(Store.config||{}).repoLinks||{},patch={};
