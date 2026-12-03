@@ -500,6 +500,12 @@ details.ex summary{cursor:pointer;font-weight:500}
 .pill.fail{color:var(--fail);background:var(--fail-soft)}
 .progress{display:flex}
 .progress i.f{background:var(--fail)}
+.progress i.i{background:var(--open)} .progress i.n{background:var(--ink-2);opacity:.45}
+.dot.inc{background:var(--open);border-color:var(--open)} .dot.na{background:var(--ink-2);border-color:var(--ink-2);opacity:.55}
+.pill.inc{color:var(--open);background:var(--open-soft)} .pill.na{color:var(--ink-2);background:var(--surface-2)}
+.seg button.inc[aria-pressed="true"]{background:var(--open);color:#fff} .seg button.na[aria-pressed="true"]{background:var(--ink-2);color:var(--surface)}
+.tile.i b{color:var(--open)} .tile.n b{color:var(--ink-2)}
+.vseg{flex-wrap:wrap}
 .dot.fail{background:var(--fail);border-color:var(--fail)}
 .vtile .go.on:disabled{opacity:.45;cursor:not-allowed}
 .empty{text-align:center;padding:40px 20px;display:flex;flex-direction:column;gap:12px;align-items:center}
@@ -1535,14 +1541,14 @@ function gateBlock(g,app){
   return `<div class="stack" style="gap:10px">
     <div class="row between" style="align-items:flex-start;flex-wrap:nowrap;gap:16px"><div class="qtitle">${esc(g.q)}</div>
       <div class="seg" role="group" aria-label="${g.id}" style="flex:none"><button class="yes" data-a="m-gate" data-g="${g.id}" data-v="1" aria-pressed="${v===true}">${esc(g.yes||'Yes')}</button><button data-a="m-gate" data-g="${g.id}" data-v="0" aria-pressed="${v===false}">${esc(g.no||'No')}</button></div></div>
-    <div class="row" style="gap:6px"><span class="small muted">Yes/No · ${qa.length?`either answer brings in ${qa.join(', ')}`:`Yes brings in ${qs.join(', ')||'—'}`}${crChips(g.cr)?' · Evidence for':''}</span>${crChips(g.cr)}</div>
+    <div class="row" style="gap:6px"><span class="small muted">${qa.length?`Either answer brings in ${qa.join(', ')}`:`Yes brings in ${qs.join(', ')||'—'}`}</span></div>
   </div>`;}
 function qBlock(q,app){
   const a=ans(app,q.id);const naOn=q.na&&a.na;
   const parts=naOn?'':q.parts.filter(p=>!p.show||p.show(a,app)).map(p=>partHTML(q,p,a,app)).join('');
   return `<div class="stack" style="gap:16px">
     <div class="stack" style="gap:8px"><div class="qtitle">${esc(qTitle(q,app))}</div>${q.hint&&!naOn?`<span class="small muted">${esc(q.hint)}</span>`:''}
-      ${crChips(q.cr)?`<div class="row" style="gap:6px"><span class="small muted">Evidence for</span>${crChips(q.cr)}</div>`:''}</div>
+</div>
     ${parts}
     ${q.na?`<label class="opt na" style="max-width:560px"><input type="checkbox" data-qna="${q.id}" ${a.na?'checked':''}><span>${esc(q.na)}</span></label>`:''}
   </div>`;}
@@ -1941,11 +1947,32 @@ function medStatus(a){
   if(s&&s.status==='completed')return {k:'ok',t:'Report ready'};
   if(s&&Object.keys(s.verdicts||{}).length)return {k:'prog',t:'In assessment'};
   return {k:'open',t:'Awaiting assessment'};}
+
+/* tester verdicts */
+const VOPTS=['pass','fail','inc','na'];
+const VLAB={pass:'Pass',fail:'Fail',inc:'Inconclusive',na:'N/A'},VLONG={pass:'Pass',fail:'Fail',inc:'Inconclusive',na:'Not applicable (N/A)'};
+const vLab=v=>VLAB[v]||v;
+const vDot=x=>x?({pass:'ok',fail:'fail',inc:'inc',na:'na'}[x.v]||''):'';
+function vTally(list,keyOf,v){const c={pass:0,fail:0,inc:0,na:0};list.forEach(e=>{const x=v[keyOf(e)];if(x&&c[x.v]!=null)c[x.v]++;});c.done=c.pass+c.fail+c.inc+c.na;return c;}
+function vSum(c){return [`<span style="color:var(--pass)" class="tnum">${c.pass} pass</span>`,`<span style="color:var(--fail)" class="tnum">${c.fail} fail</span>`,VOPTS.includes('inc')?`<span style="color:var(--open)" class="tnum">${c.inc||0} inconclusive</span>`:'',VOPTS.includes('na')?`<span class="tnum muted">${c.na||0} N/A</span>`:''].filter(Boolean).join(' · ');}
+function vText(c){return [c.pass+' pass',c.fail+' fail',VOPTS.includes('inc')?(c.inc||0)+' inconclusive':'',VOPTS.includes('na')?(c.na||0)+' N/A':''].filter(Boolean).join(', ');}
+const vBar=c=>`<div class="progress"><i class="p" style="width:${c.total?c.pass/c.total*100:0}%"></i><i class="f" style="width:${c.total?c.fail/c.total*100:0}%"></i><i class="i" style="width:${c.total?(c.inc||0)/c.total*100:0}%"></i><i class="n" style="width:${c.total?(c.na||0)/c.total*100:0}%"></i></div>`;
+function vBanner(c){
+  if(c.fail)return {k:'bad',t:`${c.fail} of ${c.total} requirements failed`+(c.inc?`; ${c.inc} inconclusive.`:'.')};
+  if(c.inc)return {k:'warn',t:`${c.inc} of ${c.total} requirements inconclusive; none failed.`};
+  return {k:'ok',t:c.na?`All ${c.total-c.na} applicable requirements passed (${c.na} marked not applicable by the tester).`:`All ${c.total} requirements passed.`};}
+function vTiles(c,extra){const t=[`<div class="tile"><b>${c.total}</b><span>requirements assessed</span></div>`,`<div class="tile p"><b>${c.pass}</b><span>Pass</span></div>`,`<div class="tile f"><b>${c.fail}</b><span>Fail</span></div>`];
+  if(VOPTS.includes('inc'))t.push(`<div class="tile i"><b>${c.inc||0}</b><span>Inconclusive</span></div>`);
+  if(VOPTS.includes('na'))t.push(`<div class="tile n"><b>${c.na||0}</b><span>Not applicable (N/A)</span></div>`);
+  if(extra)t.push(extra);
+  return `<div class="tiles" style="grid-template-columns:repeat(${t.length},minmax(0,1fr))">${t.join('')}</div>`;}
+const vCols=()=>VOPTS.map(o=>`<th class="num">${VLAB[o]}</th>`).join('');
+const vCells=x=>VOPTS.map(o=>`<td class="num">${x[o]||0}</td>`).join('');
+const vSeg=(act,k,draft)=>`<div class="seg vseg" role="group" aria-label="Verdict">${VOPTS.map(o=>`<button class="${o}" data-a="${act}" data-k="${k}" data-v="${o}" aria-pressed="${draft.v===o}">${VLONG[o]}</button>`).join('')}</div>`;
 function medCounts(app){
-  const {inList}=crMap(app);const v=((MStore.asmts[app.id]||{}).verdicts)||{};let p=0,f=0;
-  inList.forEach(e=>{const x=v[vk(e)];if(x&&x.v==='pass')p++;else if(x&&x.v==='fail')f++;});
-  return {total:inList.length,pass:p,fail:f,done:p+f};}
-const progBar=c=>`<div class="progress"><i class="p" style="width:${c.total?c.pass/c.total*100:0}%"></i><i class="f" style="width:${c.total?c.fail/c.total*100:0}%"></i></div>`;
+  const {inList}=crMap(app);const v=((MStore.asmts[app.id]||{}).verdicts)||{};
+  return Object.assign({total:inList.length},vTally(inList,vk,v));}
+const progBar=vBar;
 function testerBlocked(){return MStore.mode==='shared'&&MStore.canEdit===false;}
 
 /* ---------- example submission (clearly marked sample data) ---------- */
@@ -2077,10 +2104,10 @@ function crDetail(app,asmt,e,done){
     ${(P.secretFields||[]).length&&!P.dids?`<p class="small muted">Device access credentials were given at submission and are not stored in the portal; obtain them from the vendor contact${P.contact(app)?' ('+esc(P.contact(app))+')':''}.</p>`:''}</div>
   ${linkSection(linkIdOf(e),canCfg,'03')}
   <div class="dsec"><h3><span class="k">04</span>Verdict</h3>
-    ${done?(v?`<div class="row"><span class="pill ${v.v}">${v.v==='pass'?'Pass':'Fail'}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>')
-    :`<div class="seg" role="group" aria-label="Verdict"><button class="pass" data-a="t-vd-set" data-k="${k}" data-v="pass" aria-pressed="${draft.v==='pass'}">Pass</button><button class="fail" data-a="t-vd-set" data-k="${k}" data-v="fail" aria-pressed="${draft.v==='fail'}">Fail</button></div>
-    <div class="field"><label for="vj-${k}" class="req">Justification</label><textarea id="vj-${k}" data-vj="${k}" placeholder="What was tested, against which evidence, and what was observed…">${esc(draft.j||'')}</textarea><span class="help">Required for Pass as well as Fail.</span></div>
-    <div class="row between">${v?`<span class="small muted">Recorded ${fmtDate(v.at)} as <b>${v.v==='pass'?'Pass':'Fail'}</b></span>`:'<span></span>'}<button class="btn primary" data-a="t-vd-save" data-k="${k}">${v?'Update verdict':'Record verdict &amp; next →'}</button></div>`}</div>`;}
+    ${done?(v?`<div class="row"><span class="pill ${v.v}">${vLab(v.v)}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>')
+    :`${vSeg('t-vd-set',k,draft)}
+    <div class="field"><label for="vj-${k}" class="req">Justification</label><textarea id="vj-${k}" data-vj="${k}" placeholder="What was tested, against which evidence, and what was observed…">${esc(draft.j||'')}</textarea><span class="help">Required for every verdict.</span></div>
+    <div class="row between">${v?`<span class="small muted">Recorded ${fmtDate(v.at)} as <b>${vLab(v.v)}</b></span>`:'<span></span>'}<button class="btn primary" data-a="t-vd-save" data-k="${k}">${v?'Update verdict':'Record verdict &amp; next →'}</button></div>`}</div>`;}
 function mTesterApp(){
   const app=MStore.apps[S.tapp];
   if(!app)return `<div class="card empty"><p>This application is no longer available.</p><button class="btn" data-a="t-back">Back to applications</button></div>`;
@@ -2095,11 +2122,11 @@ function mTesterApp(){
   const groups=P.groups.map(f=>({f,es:shown.filter(e=>frOf(e)===f)})).filter(x=>x.es.length);
   const cur=inList.find(e=>vk(e)===S.cr);
   return head+`
-  <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b>${c.done} of ${c.total}</b> ${P.reqWord}s assessed · <span style="color:var(--pass)">${c.pass} pass</span> · <span style="color:var(--fail)">${c.fail} fail</span></span><span class="small muted">${P.slOnly?`Every ${esc(P.reqWord)} at ${esc(lvl(app.sl))}`:`${exList.length} excluded by the vendor's answers`}</span></div>${progBar(c)}</div>
-  ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} ${P.reqWord}s have a verdict (${c.pass} pass, ${c.fail} fail). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="t-finish">Submit assessment</button><button class="btn" data-a="t-cancel">Cancel</button></div></div>`:''}
+  <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b>${c.done} of ${c.total}</b> ${P.reqWord}s assessed · ${vSum(c)}</span><span class="small muted">${P.slOnly?`Every ${esc(P.reqWord)} at ${esc(lvl(app.sl))}`:`${exList.length} excluded by the vendor's answers`}</span></div>${progBar(c)}</div>
+  ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} ${P.reqWord}s have a verdict (${vText(c)}). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="t-finish">Submit assessment</button><button class="btn" data-a="t-cancel">Cancel</button></div></div>`:''}
   <div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Requirements</b><div class="seg" role="group"><button data-a="t-filter" data-f="all" aria-pressed="${S.tfilter!=='open'}">All ${inList.length}</button><button data-a="t-filter" data-f="open" aria-pressed="${S.tfilter==='open'}">Outstanding ${c.total-c.done}</button></div></div></div>
-      <div class="pane-b" data-keep="pane-b">${groups.length?groups.map(({f,es})=>`<div class="frhead">${esc(P.groupName(f))}</div>${es.map((e,ix)=>{const x=v[vk(e)];const sh=P.subheads&&(ix===0||P.subOf(es[ix-1])!==P.subOf(e))?`<div class="subhead"><span class="mono">${esc(P.subOf(e))}</span> ${esc(crTitle(e))}</div>`:'';return sh+`<button class="ritem" data-a="t-pick" data-k="${vk(e)}" ${vk(e)===S.cr?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(goiId(e))}${P.hasRef?' · '+esc(crName(e)):''}</span><span class="rt">${esc(P.objInList?(((MStore.config.objectives||{})[vk(e)])||'Objective to be added'):(crTitle(e)||P.untitled))}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
+      <div class="pane-b" data-keep="pane-b">${groups.length?groups.map(({f,es})=>`<div class="frhead">${esc(P.groupName(f))}</div>${es.map((e,ix)=>{const x=v[vk(e)];const sh=P.subheads&&(ix===0||P.subOf(es[ix-1])!==P.subOf(e))?`<div class="subhead"><span class="mono">${esc(P.subOf(e))}</span> ${esc(crTitle(e))}</div>`:'';return sh+`<button class="ritem" data-a="t-pick" data-k="${vk(e)}" ${vk(e)===S.cr?'aria-current="true"':''}><span class="dot ${vDot(x)}"></span><span style="min-width:0"><span class="rid">${esc(goiId(e))}${P.hasRef?' · '+esc(crName(e)):''}</span><span class="rt">${esc(P.objInList?(((MStore.config.objectives||{})[vk(e)])||'Objective to be added'):(crTitle(e)||P.untitled))}</span></span><span class="small muted">${x?vLab(x.v):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
     <section class="pane">${cur?crDetail(app,asmt,cur,done):''}</section>
   </div>`;}
 
@@ -2110,7 +2137,8 @@ function medReportData(id){
   const app=MStore.apps[id];if(!app)return null;const asmt=MStore.asmts[id]||{};
   const {inList,exList}=crMap(app);const v=asmt.verdicts||{};
   const assessed=inList.map(e=>({e,x:v[vk(e)]||null}));const c=medCounts(app);
-  const perFR=P.groups.map(f=>({f,n:inList.filter(e=>frOf(e)===f).length,pass:assessed.filter(a=>frOf(a.e)===f&&a.x&&a.x.v==='pass').length,fail:assessed.filter(a=>frOf(a.e)===f&&a.x&&a.x.v==='fail').length,exc:exList.filter(e=>frOf(e)===f).length})).filter(x=>x.n||x.exc);
+  const cnt=(f,o)=>assessed.filter(a=>frOf(a.e)===f&&a.x&&a.x.v===o).length;
+  const perFR=P.groups.map(f=>({f,n:inList.filter(e=>frOf(e)===f).length,pass:cnt(f,'pass'),fail:cnt(f,'fail'),inc:cnt(f,'inc'),na:cnt(f,'na'),exc:exList.filter(e=>frOf(e)===f).length})).filter(x=>x.n||x.exc);
   return {app,asmt,assessed,exList,c,perFR};}
 const testerNames={};
 function testerName(tid){
@@ -2121,13 +2149,13 @@ function medReportMarkup(d,tn){
   const {app,asmt,assessed,exList,c,perFR}=d;const m=app.dev||{};const std=DOMAINS[P.key].standards.find(s=>s.id===(app.std||P.std))||DOMAINS[P.key].standards[0];
   return `<div class="rep-head"><div class="stack" style="gap:6px"><span class="eyebrow">IoT Security Sandbox · C-DAC Hyderabad · ${esc(std.code)} Compliance Report · ${esc(app.id)}</span><h1 style="font-size:32px">${esc(P.devName(app))}</h1><p class="muted">${esc(P.devVendor(app))}</p></div>
       <dl class="kv">${P.reportKV(app).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v||'—')}</dd>`).join('')}<dt>Submitted</dt><dd>${fmtDate(app.submittedAt)}</dd><dt>Assessment completed</dt><dd>${fmtDate(asmt.completedAt)}</dd>${tn?`<dt>Tester</dt><dd>${esc(tn)}</dd>`:''}</dl></div>
-    <div class="tiles"><div class="tile"><b>${c.total}</b><span>${P.reqWord}s assessed</span></div><div class="tile p"><b>${c.pass}</b><span>assessed as Pass</span></div><div class="tile f"><b>${c.fail}</b><span>assessed as Fail</span></div><div class="tile"><b>${exList.length}</b><span>excluded by applicability answers</span></div></div>
-    <div class="banner ${c.fail?'bad':'ok'}"><b>${c.fail?`${c.fail} of ${c.total} applicable requirements failed.`:`All ${c.total} applicable requirements passed.`}</b><span>${P.levels?'Declared '+lvl(app.sl):esc(stdObj().code)}, after applicability filtering of the questionnaire.</span></div>
-    <div class="stack"><h3>Results by ${esc(P.groupWord.toLowerCase())}</h3><div class="tw"><table><thead><tr><th>${esc(P.groupWord)}</th><th class="num">Assessed</th><th class="num">Pass</th><th class="num">Fail</th><th class="num">Excluded</th></tr></thead><tbody>
-      ${perFR.map(x=>`<tr><td>${esc(P.groupName(x.f))}</td><td class="num">${x.n}</td><td class="num">${x.pass}</td><td class="num">${x.fail}</td><td class="num">${x.exc}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td>Total</td><td class="num">${c.total}</td><td class="num">${c.pass}</td><td class="num">${c.fail}</td><td class="num">${exList.length}</td></tr></tfoot></table></div></div>
+    ${vTiles(c,P.slOnly?'':`<div class="tile"><b>${exList.length}</b><span>excluded by applicability answers</span></div>`)}
+    ${(b=>`<div class="banner ${b.k}"><b>${b.t}</b><span>${P.levels?'Declared '+lvl(app.sl):esc(stdObj().code)}${P.slOnly?'; every requirement at this level was assessed.':', after applicability filtering of the questionnaire.'}</span></div>`)(vBanner(c))}
+    <div class="stack"><h3>Results by ${esc(P.groupWord.toLowerCase())}</h3><div class="tw"><table><thead><tr><th>${esc(P.groupWord)}</th><th class="num">Assessed</th>${vCols()}${P.slOnly?'':'<th class="num">Excluded</th>'}</tr></thead><tbody>
+      ${perFR.map(x=>`<tr><td>${esc(P.groupName(x.f))}</td><td class="num">${x.n}</td>${vCells(x)}${P.slOnly?'':`<td class="num">${x.exc}</td>`}</tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="num">${c.total}</td>${vCells(c)}${P.slOnly?'':`<td class="num">${exList.length}</td>`}</tr></tfoot></table></div></div>
     <div class="stack"><h3>Assessed requirements</h3><div class="tw"><table><thead><tr><th>ID</th><th>Requirement</th><th>Evidence</th><th>Verdict</th><th>Justification</th></tr></thead><tbody>
-      ${assessed.map(({e,x})=>`<tr><td class="mono nowrap">${esc(goiId(e))}</td><td>${P.hasRef?`<span class="mono nowrap">${esc(crName(e))}</span>`:`<span class="small muted">${P.subOf?esc(P.subOf(e))+' · ':''}${esc(P.groupName(frOf(e)))}</span>`}<div>${esc(crTitle(e))}</div></td><td class="mono small">${esc(srcList(e))}</td><td>${x?`<span class="pill ${x.v}">${x.v==='pass'?'Pass':'Fail'}</span>`:'<span class="pill">No verdict</span>'}</td><td style="min-width:260px;white-space:pre-wrap">${esc(x?x.j:'')}</td></tr>`).join('')}</tbody></table></div></div>
+      ${assessed.map(({e,x})=>`<tr><td class="mono nowrap">${esc(goiId(e))}</td><td>${P.hasRef?`<span class="mono nowrap">${esc(crName(e))}</span>`:`<span class="small muted">${P.subOf?esc(P.subOf(e))+' · ':''}${esc(P.groupName(frOf(e)))}</span>`}<div>${esc(crTitle(e))}</div></td><td class="mono small">${esc(srcList(e))}</td><td>${x?`<span class="pill ${x.v}">${vLab(x.v)}</span>`:'<span class="pill">No verdict</span>'}</td><td style="min-width:260px;white-space:pre-wrap">${esc(x?x.j:'')}</td></tr>`).join('')}</tbody></table></div></div>
     ${P.slOnly?'':`<div class="stack"><h3>Excluded requirements</h3><div class="tw"><table><thead><tr><th>ID</th><th>Requirement</th><th>Response that excluded it</th></tr></thead><tbody>
       ${exList.length?exList.map(e=>`<tr class="dim"><td class="mono nowrap">${esc(goiId(e))}</td><td>${P.hasRef?`<span class="mono nowrap">${esc(crName(e))}</span>`:`<span class="small muted">${P.subOf?esc(P.subOf(e))+' · ':''}${esc(P.groupName(frOf(e)))}</span>`}<div>${esc(crTitle(e))}</div></td><td>${esc(e.why.join('; '))}</td></tr>`).join(''):'<tr><td colspan="3" class="muted">None. Every requirement in scope was assessed.</td></tr>'}</tbody></table></div></div>`}`;}
 function mReport(){
@@ -2142,11 +2170,11 @@ function medReportCSV(d){
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
   const row=(e,res,why)=>[goiId(e)].concat(P.hasRef?[crName(e),crTitle(e)]:P.subOf?[P.subOf(e),crTitle(e)]:[]).concat([P.groupName(frOf(e)),srcList(e,' '),res,why]);
   const rows=[['GoI ID'].concat(P.hasRef?['Requirement','Title']:P.subOf?['Requirement','Requirement title']:[]).concat([P.groupWord,'Evidence','Result','Justification / exclusion reason'])];
-  d.assessed.forEach(({e,x})=>rows.push(row(e,x?(x.v==='pass'?'Pass':'Fail'):'No verdict',x?x.j:'')));
+  d.assessed.forEach(({e,x})=>rows.push(row(e,x?VLONG[x.v]||x.v:'No verdict',x?x.j:'')));
   d.exList.forEach(e=>rows.push(row(e,'Excluded',e.why.join('; '))));
   return rows.map(r=>r.map(q).join(',')).join('\r\n');}
 function medReportStandalone(d){
-  const css=`body{font-family:"IBM Plex Sans",Arial,sans-serif;color:#13212A;max-width:1000px;margin:32px auto;padding:0 20px;font-size:14px;line-height:1.5}h1,h3{font-family:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;margin:0}.mono{font-family:"IBM Plex Mono",Consolas,monospace;font-size:12.5px}.small{font-size:12.5px}.nowrap{white-space:nowrap}.muted{color:#55656D}.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#55656D}.report>*{margin-bottom:22px}.stack>*+*{margin-top:8px}.rep-head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.kv{display:grid;grid-template-columns:max-content auto;gap:4px 16px;margin:0}.kv dt{color:#55656D}.kv dd{margin:0;font-weight:500}.tiles{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #D2DAD7}.tile{padding:12px 14px;border-right:1px solid #D2DAD7}.tile:last-child{border-right:0}.tile b{display:block;font-size:26px}.tile span{font-size:12px;color:#55656D}.tile.p b{color:#1D7A46}.tile.f b{color:#B42318}.banner{padding:10px 12px;border:1px solid #D2DAD7}.banner.ok{background:#E2F2E8}.banner.bad{background:#FBE7E4}.banner span{margin-left:8px}table{border-collapse:collapse;width:100%}th{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;text-align:left;color:#55656D;background:#F5F7F6;padding:8px 10px;border-bottom:1px solid #D2DAD7}td{padding:8px 10px;border-top:1px solid #E4E9E7;vertical-align:top}.num{text-align:right}tfoot td{font-weight:600}.pill{font-size:12px;font-weight:600}.pill.pass{color:#1D7A46}.pill.fail{color:#B42318}tr.dim td{color:#55656D}.tw{border:1px solid #D2DAD7}`;
+  const css=`body{font-family:"IBM Plex Sans",Arial,sans-serif;color:#13212A;max-width:1000px;margin:32px auto;padding:0 20px;font-size:14px;line-height:1.5}h1,h3{font-family:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;margin:0}.mono{font-family:"IBM Plex Mono",Consolas,monospace;font-size:12.5px}.small{font-size:12.5px}.nowrap{white-space:nowrap}.muted{color:#55656D}.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#55656D}.report>*{margin-bottom:22px}.stack>*+*{margin-top:8px}.rep-head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.kv{display:grid;grid-template-columns:max-content auto;gap:4px 16px;margin:0}.kv dt{color:#55656D}.kv dd{margin:0;font-weight:500}.tiles{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #D2DAD7}.tile{padding:12px 14px;border-right:1px solid #D2DAD7}.tile:last-child{border-right:0}.tile b{display:block;font-size:26px}.tile span{font-size:12px;color:#55656D}.tile.p b{color:#1D7A46}.tile.f b{color:#B42318}.banner{padding:10px 12px;border:1px solid #D2DAD7}.banner.ok{background:#E2F2E8}.banner.bad{background:#FBE7E4}.banner span{margin-left:8px}table{border-collapse:collapse;width:100%}th{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;text-align:left;color:#55656D;background:#F5F7F6;padding:8px 10px;border-bottom:1px solid #D2DAD7}td{padding:8px 10px;border-top:1px solid #E4E9E7;vertical-align:top}.num{text-align:right}tfoot td{font-weight:600}.pill{font-size:12px;font-weight:600}.pill.pass{color:#1D7A46}.pill.fail{color:#B42318}.pill.inc{color:#8F5D0E}.pill.na{color:#55656D}.tile.i b{color:#8F5D0E}.banner.warn{background:#F7EDD8}tr.dim td{color:#55656D}.tw{border:1px solid #D2DAD7}`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(d.app.id)} Compliance Report</title><style>${css}</style></head><body><article class="report">${medReportMarkup(d,testerName(d.asmt.testerId))}</article><p class="muted" style="font-size:12px">Generated ${fmtDate(nowISO())} by the IoT Security Sandbox, C-DAC Hyderabad.</p></body></html>`;}
 async function offerDownload(filename,data,mime){
   if(MStore.downloads){try{await MStore.downloads.save({filename,data});toast('Saved '+filename);}catch(e){if(e&&e.code==='declined')return;toast(e&&e.message?e.message:'The file could not be saved here.');}return;}
@@ -2871,12 +2899,12 @@ const A={
   async 't-vd-save'(el){
     const k=el.dataset.k;const app=MStore.apps[S.tapp];if(!app)return;const ta=document.getElementById('vj-'+k);
     const d=S.vd[k]||{};const j=(ta?ta.value:d.j||'').trim();const prev=((MStore.asmts[app.id]||{}).verdicts||{})[k];const v=d.v||(prev&&prev.v);
-    if(!v){toast('Choose Pass or Fail.');return;}
-    if(j.length<10){toast('Write a justification (at least 10 characters). It is required for Pass and Fail.');return;}
+    if(!v){toast('Choose a verdict.');return;}
+    if(j.length<10){toast('Write a justification (at least 10 characters). It is required for every verdict.');return;}
     const t=nowISO();const patch={verdicts:{[k]:{v,j,at:t,by:MStore.me.id||'local'}},status:'in_progress',testerId:MStore.me.id||'local',updatedAt:t};
     if(!(MStore.asmts[app.id]||{}).startedAt)patch.startedAt=t;
     const {inList}=crMap(app);const e=inList.find(x=>vk(x)===k);
-    const ok=await attempt(()=>MStore.putAsmt(app.id,patch),`${goiId(e)}${P.hasRef?' ('+crName(e)+')':''} recorded as ${v==='pass'?'Pass':'Fail'}`);if(!ok)return;
+    const ok=await attempt(()=>MStore.putAsmt(app.id,patch),`${goiId(e)}${P.hasRef?' ('+crName(e)+')':''} recorded as ${VLONG[v]||v}`);if(!ok)return;
     delete S.vd[k];
     if(!prev){const vs=(MStore.asmts[app.id]||{}).verdicts||{};const i=inList.findIndex(x=>vk(x)===k);const nx=inList.slice(i+1).concat(inList.slice(0,i)).find(x=>!vs[vk(x)]);if(nx)S.cr=vk(nx);}
     render();},
@@ -2884,7 +2912,7 @@ const A={
   't-cancel'(){S.confirm=false;render();},
   async 't-finish'(){
     const app=MStore.apps[S.tapp];const c=medCounts(app);if(c.done<c.total){toast('Every requirement needs a verdict first.');return;}
-    const t=nowISO();const ok=await attempt(()=>MStore.putAsmt(app.id,{status:'completed',completedAt:t,summary:{assessed:c.total,pass:c.pass,fail:c.fail},updatedAt:t}),'Assessment submitted. Compliance report generated.');
+    const t=nowISO();const ok=await attempt(()=>MStore.putAsmt(app.id,{status:'completed',completedAt:t,summary:{assessed:c.total,pass:c.pass,fail:c.fail,inc:c.inc||0,na:c.na||0},updatedAt:t}),'Assessment submitted. Compliance report generated.');
     if(ok){S.confirm=false;S.rapp=app.id;S.rfrom='tester';go(P.key+'-report');}},
   async 't-example'(){const app=P.example();const ok=await attempt(()=>MStore.putApp(app.id,app),'Example submission added');
     if(ok&&keepsSecrets()&&app.secretsSet)await MStore.putSecrets(app.id,{defc:'admin / Admin@2024  (sample data)\nclinician / Clin@2024',root:'root / R00t#pm500 over SSH on port 22  (sample data)',boot:'U-Boot console on UART J7 at 115200 baud, no password  (sample data)'}).catch(()=>{});
@@ -3157,6 +3185,11 @@ MED_STORE.init();AUTO_STORE.init();CONS_STORE.init();CONS_ER_STORE.init();
 [data-ics] .progress i{display:block;height:100%}
 [data-ics] .progress .p{background:var(--pass)}
 [data-ics] .progress .f{background:var(--fail)}
+[data-ics] .progress .i{background:var(--open)}
+[data-ics] .dot.inc{background:var(--open);border-color:var(--open)}
+[data-ics] .pill.inc{color:var(--open);background:var(--open-soft);border-color:transparent}
+[data-ics] .seg button.inc[aria-pressed="true"]{background:var(--open);color:#fff}
+[data-ics] .tile.i b{color:var(--open)}
 [data-ics] .confirm{border:1px solid var(--accent);background:var(--accent-soft);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
 [data-ics] .empty{text-align:center;padding:40px 20px;display:flex;flex-direction:column;gap:12px;align-items:center}
 [data-ics] .empty p{max-width:52ch;color:var(--ink-2)}
@@ -3341,7 +3374,7 @@ const QUESTIONS={
  15:Qd('What is the inactivity timeout for a remote session?','number',{label:'Remote session inactivity timeout',unit:'seconds',min:0}),
  16:Qd('How many concurrent sessions are allowed per user?','number',{label:'Maximum concurrent sessions per user',unit:'sessions',min:1}),
  17:Qd('How are logs accessed on the component and where are they stored?','text',{doc:true,ph:'Log storage location, capacity, access interface and permissions…'}),
- 18:Qd('What time source is used to generate the time stamp in the logs?','single',{hint:'Select one.',opts:['Internal Real-Time Clock (RTC)','NTP Server','Host System','Centralized Time Server','Manually Configured System Time'],other:'Specify the other source used for the time stamp'}),
+ 18:Qd('What time source is used to generate the time stamp in the logs?','multi',{hint:'Select all applicable time sources.',opts:['Internal Real-Time Clock (RTC)','NTP Server','Host System','Centralized Time Server','Manually Configured System Time'],other:'Specify other time sources used for the time stamp'}),
  19:Qd('What are the debugging interfaces supported by the component?','multi',{hint:'Select all applicable interfaces.',opts:['JTAG','SWD','UART / Serial Console','USB Debug'],other:'Specify other debug interfaces supported by the component'}),
  20:Qd('What are the communication protocols supported by the component?','multi',{hint:'Select all applicable protocols.',opts:PROTOCOLS,other:'Specify other communication protocols supported by the component'}),
  21:Qd('Provide the unsigned and signed firmware.','firmware',{hint:'Provide signed and unsigned firmware update packages in one .zip file.'}),
@@ -3430,7 +3463,29 @@ function appStatus(app,asmt){
   if(asmt&&asmt.status==='completed')return {k:'done',t:'Assessment complete'};
   if(asmt&&Object.keys(asmt.verdicts||{}).length)return {k:'prog',t:'In assessment'};
   return {k:'open',t:'Awaiting assessment'};}
-function verdictCounts(app,asmt){const reqs=applicable(app);let p=0,f=0;const v=(asmt&&asmt.verdicts)||{};reqs.forEach(r=>{const x=v[r.k];if(x&&x.v==='pass')p++;else if(x&&x.v==='fail')f++;});return {total:reqs.length,pass:p,fail:f,done:p+f};}
+
+/* tester verdicts */
+const VOPTS=['pass','fail','inc'];
+const VLAB={pass:'Pass',fail:'Fail',inc:'Inconclusive',na:'N/A'},VLONG={pass:'Pass',fail:'Fail',inc:'Inconclusive',na:'Not applicable (N/A)'};
+const vLab=v=>VLAB[v]||v;
+const vDot=x=>x?({pass:'ok',fail:'fail',inc:'inc',na:'na'}[x.v]||''):'';
+function vTally(list,keyOf,v){const c={pass:0,fail:0,inc:0,na:0};list.forEach(e=>{const x=v[keyOf(e)];if(x&&c[x.v]!=null)c[x.v]++;});c.done=c.pass+c.fail+c.inc+c.na;return c;}
+function vSum(c){return [`<span style="color:var(--pass)" class="tnum">${c.pass} pass</span>`,`<span style="color:var(--fail)" class="tnum">${c.fail} fail</span>`,VOPTS.includes('inc')?`<span style="color:var(--open)" class="tnum">${c.inc||0} inconclusive</span>`:'',VOPTS.includes('na')?`<span class="tnum muted">${c.na||0} N/A</span>`:''].filter(Boolean).join(' · ');}
+function vText(c){return [c.pass+' pass',c.fail+' fail',VOPTS.includes('inc')?(c.inc||0)+' inconclusive':'',VOPTS.includes('na')?(c.na||0)+' N/A':''].filter(Boolean).join(', ');}
+const vBar=c=>`<div class="progress"><i class="p" style="width:${c.total?c.pass/c.total*100:0}%"></i><i class="f" style="width:${c.total?c.fail/c.total*100:0}%"></i><i class="i" style="width:${c.total?(c.inc||0)/c.total*100:0}%"></i><i class="n" style="width:${c.total?(c.na||0)/c.total*100:0}%"></i></div>`;
+function vBanner(c){
+  if(c.fail)return {k:'bad',t:`${c.fail} of ${c.total} requirements failed`+(c.inc?`; ${c.inc} inconclusive.`:'.')};
+  if(c.inc)return {k:'warn',t:`${c.inc} of ${c.total} requirements inconclusive; none failed.`};
+  return {k:'ok',t:c.na?`All ${c.total-c.na} applicable requirements passed (${c.na} marked not applicable by the tester).`:`All ${c.total} requirements passed.`};}
+function vTiles(c,extra){const t=[`<div class="tile"><b>${c.total}</b><span>requirements assessed</span></div>`,`<div class="tile p"><b>${c.pass}</b><span>Pass</span></div>`,`<div class="tile f"><b>${c.fail}</b><span>Fail</span></div>`];
+  if(VOPTS.includes('inc'))t.push(`<div class="tile i"><b>${c.inc||0}</b><span>Inconclusive</span></div>`);
+  if(VOPTS.includes('na'))t.push(`<div class="tile n"><b>${c.na||0}</b><span>Not applicable (N/A)</span></div>`);
+  if(extra)t.push(extra);
+  return `<div class="tiles" style="grid-template-columns:repeat(${t.length},minmax(0,1fr))">${t.join('')}</div>`;}
+const vCols=()=>VOPTS.map(o=>`<th class="num">${VLAB[o]}</th>`).join('');
+const vCells=x=>VOPTS.map(o=>`<td class="num">${x[o]||0}</td>`).join('');
+const vSeg=(act,k,draft)=>`<div class="seg vseg" role="group" aria-label="Verdict">${VOPTS.map(o=>`<button class="${o}" data-a="${act}" data-k="${k}" data-v="${o}" aria-pressed="${draft.v===o}">${VLONG[o]}</button>`).join('')}</div>`;
+function verdictCounts(app,asmt){const reqs=applicable(app);const v=(asmt&&asmt.verdicts)||{};return Object.assign({total:reqs.length},vTally(reqs,r=>r.k,v));}
 
 /* ================================================================
    Store — shared db when served as an artifact, local fallback otherwise
@@ -3793,14 +3848,13 @@ function stepAssurance(d){
 
 function questionForm(qn,a,d){
   const q=QUESTIONS[qn];const linked=reqsForQ(qn,d);
-  let h=`<div class="row between"><span class="tag">${TYPE_LABEL[q.type==='text'&&!q.doc?'textonly':q.type]}</span><span class="small muted">Question ${S.qi+1} of ${appQuestions(d).length}</span></div>
-    <div class="stack" style="gap:8px"><div class="qtitle"><span class="mono muted">Q${qn}.</span> ${esc(q.t)}</div>
-    <div class="row" style="gap:6px"><span class="small muted">Evidence for</span>${linked.map(r=>`<span class="idchip" title="${esc(r.cr+' '+r.title)}">${esc(r.id)}</span>`).join('')}</div></div>`;
+  let h=`<div class="row" style="justify-content:flex-end"><span class="small muted">Question ${S.qi+1} of ${appQuestions(d).length}</span></div>
+    <div class="stack" style="gap:8px"><div class="qtitle"><span class="mono muted">Q${qn}.</span> ${esc(q.t)}</div></div>`;
   switch(q.type){
     case 'multi':h+=multiField(qn,'',q.opts,q.other,a,q.hint);break;
     case 'multidoc':h+=multiField(qn,'',q.opts,q.other,a,q.hint)+uploadField(qn,a,'.pdf','PDF',q.docLabel);break;
     case 'groups':h+=`<p class="help">${esc(q.hint)}</p>`+q.groups.map(G=>`<div><div class="grouplbl">${esc(G.label)}</div>${multiField(qn,G.k,G.opts,G.other,(a.groups||{})[G.k]||{},'')}</div>`).join('');break;
-    case 'single':h+=`<div class="field"><label for="q-${qn}-one" class="req">${esc(q.hint)}</label><select id="q-${qn}-one" data-qs="${qn}"><option value="">Select…</option>${q.opts.concat(['Other']).map(o=>`<option ${a.one===o?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
+    case 'single':h+=`<p class="help">${esc(q.hint)}</p><div class="opts" role="radiogroup" aria-label="Q${qn}">${q.opts.concat(['Other']).map((o,i)=>`<label class="opt"><input type="radio" name="q-${qn}-one" id="rb-${qn}-${i}" data-qs="${qn}" value="${esc(o)}" ${a.one===o?'checked':''}><span>${esc(o)}</span></label>`).join('')}</div>
       ${a.one==='Other'?`<div class="field"><label for="q-${qn}-ot" class="req">${esc(q.other)}</label><input id="q-${qn}-ot" type="text" data-qa="otherText" data-q="${qn}" value="${esc(a.otherText||'')}"></div>`:''}`;break;
     case 'text':h+=`<div class="field"><label for="q-${qn}-text" class="req">Answer</label><textarea id="q-${qn}-text" data-qa="text" data-q="${qn}" placeholder="${esc(q.ph||'')}">${esc(a.text||'')}</textarea></div>`+(q.doc?uploadField(qn,a,'.pdf','PDF','Supporting document / evidence'):'');break;
     case 'number':h+=`<div class="field" style="max-width:360px"><label for="q-${qn}-num" class="req">${esc(q.label)}</label><div class="row" style="flex-wrap:nowrap"><input id="q-${qn}-num" type="number" min="${q.min||0}" step="1" inputmode="numeric" data-qa="num" data-q="${qn}" value="${a.num??''}" ${a.na?'disabled':''}><span class="muted">${esc(q.unit)}</span></div></div>
@@ -3889,7 +3943,7 @@ function testerList(){
   ${apps.length?`<div class="tw"><table><thead><tr><th>Reference</th><th>Vendor</th><th>Component</th><th>Level</th><th>Submitted</th><th>Progress</th><th>Status</th>${S.role==='admin'?'<th></th>':''}</tr></thead><tbody>
     ${apps.map(a=>{const asmt=Store.asmts[a.id];const st=appStatus(a,asmt);const c=verdictCounts(a,asmt);
       return `<tr class="clickable" data-a="assess" data-id="${esc(a.id)}"><td class="mono">${esc(a.id)}</td><td>${esc(a.meta?.vendor||'')}</td><td><b>${esc(a.meta?.component||'')}</b><div class="small muted">${esc(a.meta?.model||'')}</div></td><td>SL ${a.sl}</td><td class="small muted">${fmtDay(a.submittedAt)}</td>
-      <td style="min-width:150px"><div class="small tnum" style="margin-bottom:4px">${c.done} / ${c.total}</div><div class="progress"><i class="p" style="width:${c.total?c.pass/c.total*100:0}%"></i><i class="f" style="width:${c.total?c.fail/c.total*100:0}%"></i></div></td>
+      <td style="min-width:150px"><div class="small tnum" style="margin-bottom:4px">${c.done} / ${c.total}</div>${vBar(c)}</td>
       <td><span class="pill ${st.k}">${st.t}</span></td>${S.role==='admin'?`<td class="num">${icsDel(a,S.confirm==='delete:'+a.id)}</td>`:''}</tr>`;}).join('')}</tbody></table></div>`:
   `<div class="card empty"><h3>No submitted applications</h3><p>Applications appear here once a vendor submits them. Load the example submission to try the assessment workflow.</p><button class="btn primary" data-a="example-tester">Load example submission</button></div>`}`;}
 
@@ -3905,12 +3959,12 @@ function testerApp(){
   return `<div class="apphead"><div class="stack" style="gap:6px"><span class="eyebrow">${esc(S.appId)} · submitted ${fmtDay(app.submittedAt)}</span><h2>${esc(app.meta?.component||'')}</h2>
       <div class="meta"><span>${esc(app.meta?.vendor||'')}</span><span>${esc(app.meta?.model||'')}</span><span>FW ${esc(app.meta?.fw||'—')}</span>${fwMeta(app)}<span>Declared SL ${app.sl}</span><span class="pill ${st.k}">${st.t}</span></div></div>
     <div class="row"><button class="btn quiet" data-a="apps">← Applications</button>${done?`<button class="btn primary" data-a="open-report" data-id="${esc(S.appId)}">View compliance report</button>`:`<button class="btn primary" data-a="ask-finish" ${c.done<c.total?'disabled':''}>Submit assessment</button>`}</div></div>
-  <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b class="tnum">${c.done} of ${c.total}</b> requirements assessed · <span style="color:var(--pass)" class="tnum">${c.pass} pass</span> · <span style="color:var(--fail)" class="tnum">${c.fail} fail</span></span><span class="small muted">${REQS.length-c.total} excluded by the filters</span></div>
-    <div class="progress"><i class="p" style="width:${c.total?c.pass/c.total*100:0}%"></i><i class="f" style="width:${c.total?c.fail/c.total*100:0}%"></i></div></div>
-  ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} requirements have a verdict (${c.pass} pass, ${c.fail} fail). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="finish">Submit assessment</button><button class="btn" data-a="cancel-confirm">Cancel</button></div></div>`:''}
+  <div class="card stack" style="padding:14px 18px;gap:8px"><div class="row between"><span class="small"><b class="tnum">${c.done} of ${c.total}</b> requirements assessed · ${vSum(c)}</span><span class="small muted">${REQS.length-c.total} excluded by the filters</span></div>
+    ${vBar(c)}</div>
+  ${S.confirm==='finish'?`<div class="confirm"><b>Submit the completed assessment?</b><p class="small">All ${c.total} requirements have a verdict (${vText(c)}). Submitting locks the verdicts and generates the compliance report.</p><div class="row"><button class="btn primary" data-a="finish">Submit assessment</button><button class="btn" data-a="cancel-confirm">Cancel</button></div></div>`:''}
   <div class="split">
     <aside class="pane sticky"><div class="pane-h"><div class="row between"><b>Requirement list</b><div class="seg" role="group"><button data-a="filter" data-f="all" aria-pressed="${S.filter==='all'}">All ${reqs.length}</button><button data-a="filter" data-f="open" aria-pressed="${S.filter==='open'}">Outstanding ${c.total-c.done}</button></div></div></div>
-      <div class="pane-b" data-keep="pane-b">${groups.length?groups.map(({f,rs})=>`<div class="frhead">FR${f.n} · ${esc(f.name)}</div>${rs.map(r=>{const x=v[r.k];return `<button class="ritem" data-a="pick-req" data-r="${esc(r.id)}" ${r.id===S.reqId?'aria-current="true"':''}><span class="dot ${x?x.v==='pass'?'ok':'fail':''}"></span><span style="min-width:0"><span class="rid">${esc(r.id)} · ${esc(r.cr)}</span><span class="rt">${esc(r.title)}</span></span><span class="small muted">${x?(x.v==='pass'?'Pass':'Fail'):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
+      <div class="pane-b" data-keep="pane-b">${groups.length?groups.map(({f,rs})=>`<div class="frhead">FR${f.n} · ${esc(f.name)}</div>${rs.map(r=>{const x=v[r.k];return `<button class="ritem" data-a="pick-req" data-r="${esc(r.id)}" ${r.id===S.reqId?'aria-current="true"':''}><span class="dot ${vDot(x)}"></span><span style="min-width:0"><span class="rid">${esc(r.id)} · ${esc(r.cr)}</span><span class="rt">${esc(r.title)}</span></span><span class="small muted">${x?vLab(x.v):''}</span></button>`;}).join('')}`).join(''):`<div class="empty"><p>No outstanding requirements.</p></div>`}</div></aside>
     <section class="pane">${S.reqId?reqDetail(app,asmt,REQ[S.reqId],done):''}</section>
   </div>`;}
 function repoLink(r){return linkInfo(r.id).url;}
@@ -3971,10 +4025,10 @@ function reqDetail(app,asmt,r,done){
     `<p class="small muted">No assurance questions are attached to this requirement, so there are no vendor artifacts. Record the verdict from the test performed.</p>`}</div>
   ${linkSection(r.id,canCfg,'03')}
   <div class="dsec"><h3><span class="k">04</span>Verdict</h3>
-    ${done?(v?`<div class="row"><span class="pill ${v.v}">${v.v==='pass'?'Pass':'Fail'}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>'):
-    `<div class="seg" role="group" aria-label="Verdict"><button class="pass" data-a="vd-set" data-k="${r.k}" data-v="pass" aria-pressed="${draft.v==='pass'}">Pass</button><button class="fail" data-a="vd-set" data-k="${r.k}" data-v="fail" aria-pressed="${draft.v==='fail'}">Fail</button></div>
-    <div class="field"><label for="vj-${r.k}" class="req">Justification</label><textarea id="vj-${r.k}" data-vj="${r.k}" placeholder="What was tested, against which evidence, and what was observed…">${esc(draft.j||'')}</textarea><span class="help">Required for Pass as well as Fail.</span></div>
-    <div class="row between">${v?`<span class="small muted">Recorded ${fmtDate(v.at)} as <b>${v.v==='pass'?'Pass':'Fail'}</b></span>`:'<span></span>'}<button class="btn primary" data-a="vd-save" data-r="${esc(r.id)}">${v?'Update verdict':'Record verdict & next →'}</button></div>`}</div>`;}
+    ${done?(v?`<div class="row"><span class="pill ${v.v}">${vLab(v.v)}</span><span class="small muted">Recorded ${fmtDate(v.at)}</span></div><blockquote>${esc(v.j)}</blockquote>`:'<p class="muted">No verdict.</p>'):
+    `${vSeg('vd-set',r.k,draft)}
+    <div class="field"><label for="vj-${r.k}" class="req">Justification</label><textarea id="vj-${r.k}" data-vj="${r.k}" placeholder="What was tested, against which evidence, and what was observed…">${esc(draft.j||'')}</textarea><span class="help">Required for every verdict.</span></div>
+    <div class="row between">${v?`<span class="small muted">Recorded ${fmtDate(v.at)} as <b>${vLab(v.v)}</b></span>`:'<span></span>'}<button class="btn primary" data-a="vd-save" data-r="${esc(r.id)}">${v?'Update verdict':'Record verdict & next →'}</button></div>`}</div>`;}
 
 /* ---------- Report ---------- */
 function reportData(id){
@@ -3983,20 +4037,21 @@ function reportData(id){
   const assessed=appl.map(r=>({r,x:v[r.k]||null}));
   const excluded=REQS.filter(r=>!appl.includes(r)).map(r=>({r,why:exclusion(r,app)}));
   const c=verdictCounts(app,asmt);
-  const perFR=FRS.map(f=>({f,app:appl.filter(r=>r.fr===f.k).length,pass:assessed.filter(a=>a.r.fr===f.k&&a.x&&a.x.v==='pass').length,fail:assessed.filter(a=>a.r.fr===f.k&&a.x&&a.x.v==='fail').length,exc:excluded.filter(e=>e.r.fr===f.k).length}));
+  const cnt=(f,o)=>assessed.filter(a=>a.r.fr===f.k&&a.x&&a.x.v===o).length;
+  const perFR=FRS.map(f=>({f,app:appl.filter(r=>r.fr===f.k).length,pass:cnt(f,'pass'),fail:cnt(f,'fail'),inc:cnt(f,'inc'),exc:excluded.filter(e=>e.r.fr===f.k).length}));
   return {app,asmt,assessed,excluded,c,perFR};}
 function reportMarkup(d,testerName){
   const {app,asmt,assessed,excluded,c,perFR}=d;const m=app.meta||{};
   const slEx=excluded.filter(e=>e.why.kind==='sl').length,gEx=excluded.length-slEx;
   return `<div class="rep-head"><div class="stack" style="gap:6px"><span class="eyebrow">IEC 62443-4-2 Compliance Report · ${esc(app.id||S.appId)}</span><h1 style="font-size:32px">${esc(m.component||'')}</h1><p class="muted">${esc(m.vendor||'')}</p></div>
       <dl class="kv"><dt>Model</dt><dd>${esc(m.model||'—')}</dd><dt>Type</dt><dd>${esc(m.ctype||'—')}</dd><dt>Hardware / firmware</dt><dd>${esc(m.hw||'—')} / ${esc(m.fw||'—')}</dd><dt>Declared Security Level</dt><dd>SL ${app.sl}</dd><dt>Submitted</dt><dd>${fmtDate(app.submittedAt)}</dd><dt>Assessment completed</dt><dd>${fmtDate(asmt.completedAt)}</dd>${testerName?`<dt>Tester</dt><dd>${esc(testerName)}</dd>`:''}</dl></div>
-    <div class="tiles"><div class="tile"><b>${c.total}</b><span>requirements assessed</span></div><div class="tile p"><b>${c.pass}</b><span>assessed as Pass</span></div><div class="tile f"><b>${c.fail}</b><span>assessed as Fail</span></div><div class="tile"><b>${excluded.length}</b><span>excluded (${slEx} by SL, ${gEx} by applicability)</span></div></div>
-    <div class="banner ${c.fail?'bad':'ok'}"><b>${c.fail?`${c.fail} of ${c.total} applicable requirements failed.`:`All ${c.total} applicable requirements passed.`}</b><span>Declared SL ${app.sl}, after applicability filtering.</span></div>
-    <div class="stack"><h3>Results by functional requirement</h3><div class="tw"><table><thead><tr><th>Functional requirement</th><th class="num">Assessed</th><th class="num">Pass</th><th class="num">Fail</th><th class="num">Excluded</th></tr></thead><tbody>
-      ${perFR.map(x=>`<tr><td>FR${x.f.n} · ${esc(x.f.name)}</td><td class="num">${x.app}</td><td class="num">${x.pass}</td><td class="num">${x.fail}</td><td class="num">${x.exc}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td>Total</td><td class="num">${c.total}</td><td class="num">${c.pass}</td><td class="num">${c.fail}</td><td class="num">${excluded.length}</td></tr></tfoot></table></div></div>
+    ${vTiles(c,`<div class="tile"><b>${excluded.length}</b><span>excluded (${slEx} by SL, ${gEx} by applicability)</span></div>`)}
+    ${(b=>`<div class="banner ${b.k}"><b>${b.t}</b><span>Declared SL ${app.sl}, after applicability filtering.</span></div>`)(vBanner(c))}
+    <div class="stack"><h3>Results by functional requirement</h3><div class="tw"><table><thead><tr><th>Functional requirement</th><th class="num">Assessed</th>${vCols()}<th class="num">Excluded</th></tr></thead><tbody>
+      ${perFR.map(x=>`<tr><td>FR${x.f.n} · ${esc(x.f.name)}</td><td class="num">${x.app}</td>${vCells(x)}<td class="num">${x.exc}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="num">${c.total}</td>${vCells(c)}<td class="num">${excluded.length}</td></tr></tfoot></table></div></div>
     <div class="stack"><h3>Assessed requirements</h3><div class="tw"><table><thead><tr><th>Requirement</th><th>IEC 62443-4-2</th><th>Verdict</th><th>Justification</th></tr></thead><tbody>
-      ${assessed.map(({r,x})=>`<tr><td><span class="mono">${esc(r.id)}</span><div>${esc(r.title)}</div></td><td class="mono" style="white-space:nowrap">${esc(r.cr)}</td><td>${x?`<span class="pill ${x.v}">${x.v==='pass'?'Pass':'Fail'}</span>`:'<span class="pill">No verdict</span>'}</td><td style="min-width:260px;white-space:pre-wrap">${esc(x?x.j:'')}</td></tr>`).join('')}</tbody></table></div></div>
+      ${assessed.map(({r,x})=>`<tr><td><span class="mono">${esc(r.id)}</span><div>${esc(r.title)}</div></td><td class="mono" style="white-space:nowrap">${esc(r.cr)}</td><td>${x?`<span class="pill ${x.v}">${vLab(x.v)}</span>`:'<span class="pill">No verdict</span>'}</td><td style="min-width:260px;white-space:pre-wrap">${esc(x?x.j:'')}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="stack"><h3>Excluded requirements</h3><div class="tw"><table><thead><tr><th>Requirement</th><th>IEC 62443-4-2</th><th>Response that excluded it</th></tr></thead><tbody>
       ${excluded.length?excluded.map(({r,why})=>`<tr class="dim"><td><span class="mono">${esc(r.id)}</span><div>${esc(r.title)}</div></td><td class="mono" style="white-space:nowrap">${esc(r.cr)}</td><td>${esc(why.text)}</td></tr>`).join(''):'<tr><td colspan="3" class="muted">None. Every requirement in scope was assessed.</td></tr>'}</tbody></table></div></div>`;}
 let testerNameCache={};
@@ -4012,11 +4067,11 @@ function reportView(){
 function reportCSV(d){
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
   const rows=[['Req ID','IEC 62443-4-2','Requirement','SL','Applicability','Result','Justification / exclusion reason']];
-  d.assessed.forEach(({r,x})=>rows.push([r.id,r.cr,r.title,r.sl,r.gate==='A'?'All devices':r.gate,x?(x.v==='pass'?'Pass':'Fail'):'No verdict',x?x.j:'']));
+  d.assessed.forEach(({r,x})=>rows.push([r.id,r.cr,r.title,r.sl,r.gate==='A'?'All devices':r.gate,x?VLONG[x.v]||x.v:'No verdict',x?x.j:'']));
   d.excluded.forEach(({r,why})=>rows.push([r.id,r.cr,r.title,r.sl,r.gate==='A'?'All devices':r.gate,'Excluded',why.text]));
   return rows.map(r=>r.map(q).join(',')).join('\r\n');}
 function reportStandalone(d){
-  const css=`body{font-family:"IBM Plex Sans",Arial,sans-serif;color:#13212A;max-width:1000px;margin:32px auto;padding:0 20px;font-size:14px;line-height:1.5}h1,h3{font-family:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;margin:0}.mono{font-family:"IBM Plex Mono",Consolas,monospace;font-size:12.5px}.muted{color:#55656D}.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#55656D}.report>*{margin-bottom:22px}.stack>*+*{margin-top:8px}.rep-head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.kv{display:grid;grid-template-columns:max-content auto;gap:4px 16px;margin:0}.kv dt{color:#55656D}.kv dd{margin:0;font-weight:500}.tiles{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #D2DAD7}.tile{padding:12px 14px;border-right:1px solid #D2DAD7}.tile:last-child{border-right:0}.tile b{display:block;font-size:26px}.tile span{font-size:12px;color:#55656D}.tile.p b{color:#1D7A46}.tile.f b{color:#B42318}.banner{padding:10px 12px;border:1px solid #D2DAD7}.banner.ok{background:#E2F2E8}.banner.bad{background:#FBE7E4}.banner span{margin-left:8px}table{border-collapse:collapse;width:100%}th{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;text-align:left;color:#55656D;background:#F5F7F6;padding:8px 10px;border-bottom:1px solid #D2DAD7}td{padding:8px 10px;border-top:1px solid #E4E9E7;vertical-align:top}.num{text-align:right}tfoot td{font-weight:600}.pill{font-size:12px;font-weight:600}.pill.pass{color:#1D7A46}.pill.fail{color:#B42318}tr.dim td{color:#55656D}.tw{border:1px solid #D2DAD7}`;
+  const css=`body{font-family:"IBM Plex Sans",Arial,sans-serif;color:#13212A;max-width:1000px;margin:32px auto;padding:0 20px;font-size:14px;line-height:1.5}h1,h3{font-family:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;margin:0}.mono{font-family:"IBM Plex Mono",Consolas,monospace;font-size:12.5px}.muted{color:#55656D}.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#55656D}.report>*{margin-bottom:22px}.stack>*+*{margin-top:8px}.rep-head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}.kv{display:grid;grid-template-columns:max-content auto;gap:4px 16px;margin:0}.kv dt{color:#55656D}.kv dd{margin:0;font-weight:500}.tiles{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #D2DAD7}.tile{padding:12px 14px;border-right:1px solid #D2DAD7}.tile:last-child{border-right:0}.tile b{display:block;font-size:26px}.tile span{font-size:12px;color:#55656D}.tile.p b{color:#1D7A46}.tile.f b{color:#B42318}.banner{padding:10px 12px;border:1px solid #D2DAD7}.banner.ok{background:#E2F2E8}.banner.bad{background:#FBE7E4}.banner span{margin-left:8px}table{border-collapse:collapse;width:100%}th{font-family:"IBM Plex Mono",monospace;font-size:11px;text-transform:uppercase;text-align:left;color:#55656D;background:#F5F7F6;padding:8px 10px;border-bottom:1px solid #D2DAD7}td{padding:8px 10px;border-top:1px solid #E4E9E7;vertical-align:top}.num{text-align:right}tfoot td{font-weight:600}.pill{font-size:12px;font-weight:600}.pill.pass{color:#1D7A46}.pill.fail{color:#B42318}.pill.inc{color:#8F5D0E}.pill.na{color:#55656D}.tile.i b{color:#8F5D0E}.banner.warn{background:#F7EDD8}tr.dim td{color:#55656D}.tw{border:1px solid #D2DAD7}`;
   const tid=d.asmt.testerId;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>IEC 62443-4-2 Compliance Report ${esc(d.app.id||S.appId)}</title><style>${css}</style></head><body><article class="report">${reportMarkup(d,tid?testerNameCache[tid]:'')}</article><p class="muted" style="font-size:12px">Generated ${fmtDate(nowISO())} by the 62443-4-2 Compliance Portal (GoI-N requirement set, Process Definition v1.0).</p></body></html>`;}
 async function offerDownload(filename,data,mime){
@@ -4059,7 +4114,7 @@ function exampleApp(status){
     13:{sel:['Role-Based Access Control (RBAC)','Privilege Levels']},
     14:{num:900},15:{num:600},16:{num:2},
     17:{text:'Security events are written to a 2,000-entry ring buffer in non-volatile memory. Administrators read them in the web server Diagnostics page and can export CSV. Syslog forwarding over TLS is supported.',files:[EXF('EX-200_Security_Logging.pdf',412000)]},
-    18:{one:'NTP Server',notes:'Falls back to the internal RTC when no NTP server is reachable.'},
+    18:{sel:['NTP Server','Internal Real-Time Clock (RTC)'],notes:'Falls back to the internal RTC when no NTP server is reachable.'},
     19:{sel:['UART / Serial Console'],notes:'UART header is internal and disabled in production firmware.'},
     20:{sel:['PROFINET','Modbus TCP','OPC UA','HTTP / HTTPS']},
     21:{files:[EXF('EX-200_FW_V2.4.1_signed_and_unsigned.zip',18874368)]},
@@ -4203,12 +4258,12 @@ const A={
   async 'vd-save'(el){
     const r=REQ[el.dataset.r];const ta=document.getElementById('vj-'+r.k);const d=S.vd[r.k]||{};const j=(ta?ta.value:d.j||'').trim();
     const prev=((Store.asmts[S.appId]||{}).verdicts||{})[r.k];const v=d.v||(prev&&prev.v);
-    if(!v){toast('Choose Pass or Fail.');return;}
-    if(j.length<10){toast('Write a justification (at least 10 characters). It is required for Pass and Fail.');return;}
+    if(!v){toast('Choose a verdict.');return;}
+    if(j.length<10){toast('Write a justification (at least 10 characters). It is required for every verdict.');return;}
     const t=nowISO();
     const patch={verdicts:{[r.k]:{v,j,at:t,by:Store.me.id||'local'}},status:'in_progress',testerId:Store.me.id||'local',updatedAt:t};
     if(!(Store.asmts[S.appId]||{}).startedAt)patch.startedAt=t;
-    const ok=await attempt(()=>Store.putAsmt(S.appId,patch),`${r.id} recorded as ${v==='pass'?'Pass':'Fail'}`);if(!ok)return;
+    const ok=await attempt(()=>Store.putAsmt(S.appId,patch),`${r.id} recorded as ${VLONG[v]||v}`);if(!ok)return;
     delete S.vd[r.k];
     if(!prev){const app=Store.apps[S.appId];const vs=(Store.asmts[S.appId]||{}).verdicts||{};const reqs=applicable(app);const i=reqs.findIndex(x=>x.id===r.id);
       const next=reqs.slice(i+1).concat(reqs.slice(0,i)).find(x=>!vs[x.k]);if(next)S.reqId=next.id;}
@@ -4216,7 +4271,7 @@ const A={
   'ask-finish'(){S.confirm='finish';render();window.scrollTo(0,0);},
   async finish(){
     const app=Store.apps[S.appId];const c=verdictCounts(app,Store.asmts[S.appId]);if(c.done<c.total){toast('Every requirement needs a verdict first.');return;}
-    const t=nowISO();const ok=await attempt(()=>Store.putAsmt(S.appId,{status:'completed',completedAt:t,summary:{assessed:c.total,pass:c.pass,fail:c.fail},updatedAt:t}),'Assessment submitted. Compliance report generated.');
+    const t=nowISO();const ok=await attempt(()=>Store.putAsmt(S.appId,{status:'completed',completedAt:t,summary:{assessed:c.total,pass:c.pass,fail:c.fail,inc:c.inc||0,na:c.na||0},updatedAt:t}),'Assessment submitted. Compliance report generated.');
     if(ok){S.confirm=null;S.view='report';render();window.scrollTo(0,0);}},
   'open-report'(el,e){e&&e.stopPropagation();S.appId=el.dataset.id||S.appId;S.view='report';render();window.scrollTo(0,0);},
   'obj-edit'(el){S.editObj=el.dataset.k;render();const t=document.getElementById('obj-'+el.dataset.k);if(t)t.focus();},
