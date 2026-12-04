@@ -271,6 +271,7 @@ pre.cred{margin:2px 0 0;padding:8px 10px;background:var(--surface-2);border:1px 
 
 /* hero */
 .hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:32px;align-items:end}
+.hero.solo{grid-template-columns:minmax(0,1fr)} .hero.solo>.stack{max-width:860px}
 .lead{font-size:17px;max-width:62ch;color:var(--ink-2)}
 .figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .fig{background:var(--surface);padding:14px 16px}
@@ -958,18 +959,12 @@ function stdInfoModal(){
     ${stdDescription(d,s,isStaff()?pkOf(d.key,s.id):null)}</div></div>`;}
 function domainView(){
   if(isStaff())return `
-  <section class="hero">
+  <section class="hero solo">
     <div class="stack">
       <div class="hero-logos"><img class="l-cdac" src="${window.SBX_LOGOS.cdac}" alt="C-DAC"><span class="sep" aria-hidden="true"></span><img class="l-stealth" src="${window.SBX_LOGOS.stealth}" alt="STEaLTh Lab: Security Testing and Evaluation Lab for the Internet of Things"></div>
       <div class="eyebrow">IoT Security Sandbox · STEaLTh Lab, C-DAC Hyderabad · ${homeRole()==='admin'?'Administrator':'Tester'}</div>
       <h1>Assess submitted devices against the standard that applies to their sector</h1>
       <p class="lead">Submissions from every domain are counted below. Open a portal to assess its submissions, or click a standard to read its description.</p>
-    </div>
-    <div class="figs">
-      <div class="fig"><b>${Object.values(DOMAINS).length}</b><span>domains: ${Object.values(DOMAINS).map(x=>esc(x.short)).join(', ')}</span></div>
-      <div class="fig"><b>${Object.values(DOMAINS).flatMap(x=>x.standards.filter(y=>y.live)).length}</b><span>standards: ${Object.values(DOMAINS).flatMap(x=>x.standards.filter(y=>y.live)).map(x=>esc(x.code)).join(' · ')}</span></div>
-      <div class="fig"><b>Verdict</b><span>pass or fail with a justification, per requirement</span></div>
-      <div class="fig"><b>Report</b><span>compliance report per requirement</span></div>
     </div>
   </section>
   ${dashboard()}
@@ -988,19 +983,12 @@ function domainView(){
     </div>`;}).join('');
   const d=S.domain&&DOMAINS[S.domain],s=d&&S.std&&d.standards.find(x=>x.id===S.std);
   return `
-  <section class="hero">
+  <section class="hero solo">
     <div class="stack">
       <div class="hero-logos"><img class="l-cdac" src="${window.SBX_LOGOS.cdac}" alt="C-DAC"><span class="sep" aria-hidden="true"></span><img class="l-stealth" src="${window.SBX_LOGOS.stealth}" alt="STEaLTh Lab: Security Testing and Evaluation Lab for the Internet of Things"></div>
       <div class="eyebrow">IoT Security Sandbox · STEaLTh Lab, C-DAC Hyderabad</div>
       <h1>Security assessment of connected devices against the standard that applies to your sector</h1>
       <p class="lead">Choose your product's domain and the standard you want to be assessed against. The description of the standard appears below; start the assessment from there.</p>
-    </div>
-    <div class="figs">
-      ${(()=>{const ds=Object.values(DOMAINS),live=ds.filter(x=>x.live),st=ds.flatMap(x=>x.standards.filter(y=>y.live));
-        return `<div class="fig"><b>${live.length===ds.length?ds.length+' live':live.length+' of '+ds.length+' live'}</b><span>domains: ${ds.map(x=>esc(x.short)).join(', ')}</span></div>
-      <div class="fig"><b>${st.length}</b><span>standards: ${st.map(x=>esc(x.code)).join(' · ')}</span></div>`;})()}
-      <div class="fig"><b>3 roles</b><span>vendor submits, tester assesses, administrator oversees</span></div>
-      <div class="fig"><b>Report</b><span>compliance report per requirement</span></div>
     </div>
   </section>
   ${dashboard()}
