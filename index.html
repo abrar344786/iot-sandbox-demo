@@ -762,14 +762,14 @@ function stepper(){
    AIS 189, OWASP ISVS and Essential Requirements: written to the same structure from the standards and the questionnaires. */
 const SL_TEXT=[['SL 1','Casual or coincidental misuse'],['SL 2','Simple means, low resources, generic skills'],['SL 3','Sophisticated means, moderate resources, IACS skills'],['SL 4','Sophisticated means, extended resources, IACS skills']];
 const STD_DESC={
-  '60601-4-5':{
+  '60601-4-5':{noun:'device',
     title:'Security assessment of medical devices against IEC TR 60601-4-5',
     stats:[['7','requirement areas, FR 1 to FR 7, from identification to resource availability'],['4','security levels, SL 1 to SL 4, set by the deployment environment'],['3 roles','vendor submits, tester assesses, administrator oversees'],['Report','compliance report per requirement']],
     overview:['IEC TR 60601-4-5 gives technical security specifications for medical electrical equipment. It sets out the security capabilities a device should provide, grouped under seven foundational requirements and graded by security level.',
       'Medical devices now connect to hospital networks, clinical systems and cloud services, which exposes them to risks that did not exist when they worked in isolation. Manufacturers need to show that their products can resist misuse and attack while continuing to deliver safe and effective care.',
-      'The assessment starts by settling the intended use, the healthcare environment and the security level the component is designed for. The tester then reviews the component feature by feature against the requirement areas, covering its interfaces, data flows, user roles, update mechanism and behaviour under fault or attack, and the vendor receives a clear view of where the component stands.',
+      'In the sandbox the vendor describes the device, provides the initial assessment artifacts (user manual, access credentials and firmware), declares the target security level and answers one questionnaire: Yes/No questions decide which follow-up questions are asked, and the assurance questions collect the evidence. Every requirement at the declared security level is assessed. For each requirement the tester sees the artifacts and answers linked to it, covering interfaces, data flows, user roles, update mechanism and behaviour under fault or attack, and records a verdict with a justification.',
       'It is designed for vendors of connected medical electrical equipment who are preparing for market or responding to customer security requirements.'],
-    covers:['Intended use, deployment environment and target security level','Feature gap assessment across all seven requirement areas','Component type and boundary: device hardware, embedded firmware and the data exchange with connected software applications','Review of interfaces, protocols and data flows, including network, wireless and service ports','Authentication, role-based access and emergency access review','Protection of patient data and PII at rest and in transit','Software update, integrity and secure boot mechanisms','Logging, monitoring and security event reporting capability','Behaviour under fault, overload and attack, including safe state and recovery','Secure configuration and decommissioning'],
+    covers:['Intended use, deployment environment and target security level','Assessment of every requirement at the target security level, across all seven requirement areas','Component type and boundary: device hardware, embedded firmware and the data exchange with connected software applications','Review of interfaces, protocols and data flows, including network, wireless and service ports','Authentication, role-based access and emergency access review','Protection of patient data and PII at rest and in transit','Software update, integrity and secure boot mechanisms','Logging, monitoring and security event reporting capability','Behaviour under fault, overload and attack, including safe state and recovery','Secure configuration and decommissioning'],
     areas:[['FR 1','Identification and authentication','Verifies the identity of every user, device and software process before access is granted, while preserving fast access for clinicians in an emergency.','Unique accounts · Emergency access · Device certificates'],
       ['FR 2','Use control','Limits each identity to the actions its role requires, with session controls suited to shared clinical workstations and busy care settings.','Role-based access · Session timeout · Service mode control'],
       ['FR 3','System integrity','Protects firmware, configuration and clinical data from unauthorised or undetected modification.','Signed updates · Secure boot · Input validation'],
@@ -779,9 +779,10 @@ const STD_DESC={
       ['FR 7','Resource availability','Maintains essential functions under attack or fault conditions and supports safe, controlled recovery.','Overload resistance · Safe state · Backup and restore']],
     levelsIntro:'The target security level should be determined by the environment in which the device will be deployed and the threats it is expected to face. A realistic level that can be achieved, verified and maintained is more valuable than a higher target that cannot be delivered.',
     levels:SL_TEXT,
-    workflow:[['Define the target','Settle intended use, deployment environment, target security level and scope.','Output: scope and target security level'],
-      ['Feature gap assessment','Check the component against each requirement area and mark it met, partial or missing, with supporting evidence.','Output: compliance report per requirement']],
-    start:'You will be taken to the vendor workspace for IEC TR 60601-4-5 to submit your component.'},
+    workflow:[['Describe the device','Give the device details and the initial assessment artifacts: user manual, access credentials and firmware.','Output: the device under assessment'],
+      ['Security level and evidence','Declare the target security level, then answer the Yes/No questions and the assurance questions with the documents the tester needs.','Output: evidence for every requirement at the security level'],
+      ['Requirement assessment','The tester checks each requirement at the declared level, using the artifacts and answers linked to it, and records Pass, Fail, Inconclusive or Not applicable with a justification.','Output: compliance report per requirement']],
+    start:'You will be taken to the vendor workspace for IEC TR 60601-4-5 to submit your device.'},
   '62443-4-2':{
     title:'Security assessment of industrial control system components against IEC 62443-4-2',
     stats:[['7','requirement areas, FR 1 to FR 7, from identification to resource availability'],['4','security levels, SL 1 to SL 4, set by the threat the component must resist'],['3 roles','vendor submits, tester assesses, administrator oversees'],['Report','compliance report per requirement']],
@@ -801,7 +802,7 @@ const STD_DESC={
     levels:SL_TEXT,
     workflow:[['Define the target','Settle the component type, its boundary and the target security level.','Output: scope and target security level'],
       ['Applicability and evidence','Answer the ten Yes/No applicability questions, then the assurance questionnaire with the documents, firmware and lists the tester needs.','Output: the set of applicable requirements, with evidence'],
-      ['Requirement assessment','The tester checks each applicable requirement and records Pass or Fail with a justification.','Output: compliance report per requirement']],
+      ['Requirement assessment','The tester checks each applicable requirement and records Pass, Fail or Inconclusive with a justification.','Output: compliance report per requirement']],
     start:'You will be taken to the IEC 62443-4-2 vendor workspace to submit your component.'},
   'ais189':{noun:'vehicle',
     title:'Cybersecurity assessment of vehicle types against AIS 189',
@@ -826,7 +827,7 @@ const STD_DESC={
     levels:[['No levels','One requirement set for every vehicle type; there is no level to choose'],['17 Yes/No','Seventeen Yes/No questions about features such as back-end servers, V2X, over-the-air updates, wireless interfaces and EV charging decide which threats apply'],['25','requirement IDs apply to every vehicle, whatever the answers'],['70','requirement IDs in total across categories A to H']],
     workflow:[['Describe the vehicle type','Register the manufacturer and give the vehicle details from AIS 189 Annexure A, with the architecture and network diagrams.','Output: the vehicle type under assessment'],
       ['Applicability and evidence','Answer the seventeen Yes/No questions, then the follow-up questions with the documents and lists the tester needs.','Output: the applicable requirements, with evidence'],
-      ['Requirement assessment','The tester checks each applicable requirement and records Pass or Fail with a justification.','Output: compliance report per requirement']],
+      ['Requirement assessment','The tester checks each applicable requirement and records Pass, Fail, Inconclusive or Not applicable with a justification.','Output: compliance report per requirement']],
     start:'You will be taken to the AIS 189 vendor workspace to submit your vehicle.'},
   'isvs':{noun:'device',
     title:'Security assessment of consumer IoT devices against the OWASP ISVS',
@@ -848,7 +849,7 @@ const STD_DESC={
     levels:[['Level 1','Software-only attacks; baseline security for every device'],['Level 2','Attacks that involve the hardware; protection of sensitive data'],['Level 3','Critical devices: defence in depth and anti-tampering']],
     workflow:[['Define the target','Describe the device, its firmware and companion app, and declare the target level.','Output: scope and target level'],
       ['Applicability and evidence','Answer the Yes/No questions, then the assurance questions with the documents, packages and lists the tester needs.','Output: the applicable requirements, with evidence'],
-      ['Requirement assessment','The tester checks each applicable requirement and records Pass or Fail with a justification.','Output: compliance report per requirement']],
+      ['Requirement assessment','The tester checks each applicable requirement and records Pass, Fail, Inconclusive or Not applicable with a justification.','Output: compliance report per requirement']],
     start:'You will be taken to the OWASP ISVS vendor workspace to submit your device.'},
   'er':{noun:'device',
     title:'Security assessment against MeitY’s Essential Requirements for Security of CCTV',
@@ -869,7 +870,7 @@ const STD_DESC={
     levels:[['No levels','One requirement set for every device; there is no level to choose'],['9 Yes/No','questions about features such as source code, debug interfaces, cryptography, updates, cloud services and secure boot decide what applies'],['9','requirements apply to every device, whatever the answers'],['22','requirements in total']],
     workflow:[['Describe the device','Give the device details, firmware and companion app.','Output: the device under assessment'],
       ['Applicability and evidence','Answer the Yes/No questions, then the assurance questions with the documents and packages the tester needs.','Output: the applicable requirements, with evidence'],
-      ['Requirement assessment','The tester checks each applicable requirement and records Pass or Fail with a justification.','Output: compliance report per requirement']],
+      ['Requirement assessment','The tester checks each applicable requirement and records Pass, Fail, Inconclusive or Not applicable with a justification.','Output: compliance report per requirement']],
     start:'You will be taken to the Essential Requirements vendor workspace to submit your device.'}
 };
 
@@ -1728,7 +1729,7 @@ function vendorTile(admin){
 function testerTile(){
   const sub=Object.values(MStore.apps).filter(a=>a.status==='submitted');const k=x=>sub.filter(a=>medStatus(a).k===x).length;
   return `<section class="vtile"><div class="main"><span class="eyebrow">Tester · sandbox lab</span><h2>Assess submitted applications</h2>
-      <p class="muted">Work through every requirement in scope, review the vendor’s evidence, record Pass or Fail with a justification, and issue the compliance report.</p>
+      <p class="muted">Work through every requirement in scope, review the vendor’s evidence, record Pass, Fail, Inconclusive or Not applicable with a justification, and issue the compliance report.</p>
       <span class="small muted">${k('open')} awaiting · ${k('prog')} in assessment · ${k('ok')} completed</span></div>
     <button class="go on" data-a="to-tester">Open tester workspace →</button></section>`;}
 function myAppsTable(){
@@ -3670,7 +3671,7 @@ function vendorTile(wide,cta){
 function testerTile(wide,cta){
   const blocked=needsEdit('tester');const s=testerStats();
   const inner=`<span class="eyebrow">Tester</span><h2>Assess submitted applications</h2>
-    <p class="muted">${blocked?'Tester access needs edit rights on this page. Ask the owner to add you as an Editor.':'Work through the filtered requirement list, review the vendor’s artifacts, record Pass or Fail with a justification, and generate the report.'}</p>
+    <p class="muted">${blocked?'Tester access needs edit rights on this page. Ask the owner to add you as an Editor.':'Work through the filtered requirement list, review the vendor’s artifacts, record Pass, Fail or Inconclusive with a justification, and generate the report.'}</p>
     ${blocked?'':statLine([[s.o,'awaiting assessment'],[s.p,'in progress'],[s.c,'completed']])}`;
   return `<button class="rolecard${wide?' wide':''}" data-a="enter" data-act="tester" ${blocked?'disabled':''}>${wide?`<span class="rc-main">${inner}</span>`:inner}<span class="go">${blocked?'Not available':cta}</span></button>`;}
 const HERO_ALL=['IEC 62443-4-2 · Component requirements · Embedded devices','Assess an embedded component against IEC 62443-4-2','Vendors declare a Security Level, answer the applicability and assurance questionnaires and attach evidence. Testers assess every applicable requirement and issue the compliance report.'];
