@@ -891,7 +891,7 @@ function medNav(){
   const vk=S.mrole==='admin'?'vendor':'home';
   const cur=S.view==='mlanding'&&!S.tapp?(S.mrole==='admin'&&S.mact==='vendor'?'vendor':'home'):S.view==='massess'?vk:S.view==='mtester'?'tester':S.view==='mmap'?'map':S.view==='mreport'?(S.rfrom==='tester'?'tester':vk):'';
   const b=(k,label,act)=>`<button data-a="${act}" ${cur===k?'aria-current="page"':''}>${label}</button>`;
-  if(S.mrole==='vendor')return `<nav class="nav">${b('home','My applications','m-home')}</nav>`;
+  if(S.mrole==='vendor')return `<nav class="nav">${b('apps','My applications','m-myapps')}</nav>`;
   if(S.mrole==='tester')return `<nav class="nav">${b('tester','Applications','to-tester')}${b('map','Requirement map','to-map')}</nav>`;
   return `<nav class="nav">${b('home','Home','m-home')}${b('vendor','Vendor applications','m-vendor')}${b('tester','Assessments','to-tester')}${b('map','Requirement map','to-map')}</nav>`;}
 function header(){
@@ -1086,6 +1086,8 @@ function dashboard(){
   const {rows,ready}=dashRows();
   const pill=k=>`<span class="pill ${k}">${DASH_T[k]}</span>`;
   const open=(r,m,label,cls)=>`<button class="btn ${cls||'sm'}" data-a="dash-open" data-p="${r.pk}" data-id="${esc(r.id)}" data-m="${m}">${label}</button>`;
+  const del=r=>S.ddel===r.pk+':'+r.id?`<span class="row end" style="flex-wrap:nowrap"><span class="small">Delete draft?</span><button class="btn sm danger" data-a="dash-del" data-p="${r.pk}" data-id="${esc(r.id)}">Delete</button><button class="btn sm" data-a="dash-del-cancel">Keep</button></span>`
+    :`<span class="row end" style="flex-wrap:nowrap">${open(r,'v','Continue →','sm primary')}<button class="btn sm quiet" data-a="dash-ask-del" data-p="${r.pk}" data-id="${esc(r.id)}" title="Delete this draft">Delete</button></span>`;
   const table=(list,act,empty)=>list.length?`<div class="tw"><table><thead><tr><th>Domain · standard</th><th>Device / component</th><th>ID</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>
       ${list.map(r=>`<tr><td><b>${esc(r.domain)}</b> <span class="muted small">·</span> ${stdLink(r.dk,r.sid,r.std)}</td><td>${esc(r.name)}${r.org&&role!=='vendor'?`<div class="small muted">${esc(r.org)}</div>`:''}</td><td class="mono small">${esc(r.id)}</td><td>${pill(r.k)}</td><td class="small muted">${fmtDate(r.updatedAt)}</td><td class="num">${act(r)}</td></tr>`).join('')}</tbody></table></div>`
     :`<div class="card empty"><p>${empty}</p></div>`;
@@ -1096,7 +1098,7 @@ function dashboard(){
     return `<section class="stack dash" style="gap:12px">
       <div class="section-h"><div class="stack" style="gap:2px"><span class="eyebrow">Vendor / OEM</span><h3>My applications</h3></div>${pick}</div>
       <div class="dash-tiles">${[['draft','Drafts'],['open','Awaiting assessment'],['prog','In assessment'],['ok','Reports ready']].map(([k,t])=>`<div class="fig"><b>${c(k)}</b><span>${t}</span></div>`).join('')}</div>
-      ${loading||table(mine,r=>r.k==='draft'?open(r,'v','Continue →','sm primary'):r.k==='ok'?open(r,'r','View report'):open(r,'v','View'),'No applications yet. Click Start assessment below to choose your domain and standard and start your first assessment.')}
+      ${loading||table(mine,r=>r.k==='draft'?del(r):r.k==='ok'?open(r,'r','View report'):open(r,'v','View'),'No applications yet. Click Start assessment below to choose your domain and standard and start your first assessment.')}
     </section>`;}
   const subs=rows.filter(r=>r.k!=='draft');
   const queue=subs.filter(r=>r.k==='open'||r.k==='prog').sort((a,b)=>(a.submittedAt||a.updatedAt||'').localeCompare(b.submittedAt||b.updatedAt||''));
@@ -1870,7 +1872,7 @@ function medApp(){
       <span class="eyebrow">${esc(DOMAINS[P.key].name)} · ${esc(stdObj().code)} · ${esc(app.id||'New assessment')}</span>
       <h2 style="font-size:28px">${esc(P.devName(app)||P.newTitle)}</h2>
       <div class="meta">${P.devVendor(app)?`<span>${esc(P.devVendor(app))}</span>`:''}${P.levels&&app.sl?`<span>Declared ${lvl(app.sl)}</span>`:''}<span class="pill ${st[0]}">${st[1]}</span></div>
-    </div><button class="btn quiet" data-a="to-landing">← All applications</button></div>`;
+    </div><button class="btn quiet" data-a="to-landing">${S.mrole==='vendor'?'← My applications':'← All applications'}</button></div>`;
   const steps=`<nav class="stepper" aria-label="Assessment steps">${P.steps.map(([k,t],i)=>{const r=mReach(k,app),cur=S.mstep===k;
     return `<div class="s ${mDone(k,app)?'ok':''} ${r?'':'off'}" ${cur?'aria-current="step"':''} ${r&&!cur?`role="button" tabindex="0" data-a="m-step" data-k="${k}"`:''}><span class="n">STEP ${i+1}</span><span class="t">${t}</span></div>`;}).join('')}</nav>`;
   if(!mReach(S.mstep,app))S.mstep=app.status==='submitted'?'review':'details';
@@ -1909,8 +1911,8 @@ function vendorTile(admin){
   const apps=myMedApps();const nd=apps.filter(a=>a.status!=='submitted').length,ns=apps.length-nd;
   return `<section class="vtile"><div class="main"><span class="eyebrow">Vendor / OEM</span><h2>Start an assessment for your ${esc(P.noun)}</h2>
       <p class="muted">${P.stepsText} Responses lock when you submit.</p>
-      <span class="small muted">${nd} draft${nd===1?'':'s'} · ${ns} submitted</span></div>
-    ${admin?'<button class="go on" data-a="m-vendor">Open vendor workspace →</button>':'<button class="go on" data-a="new-device">Start new assessment →</button>'}</section>`;}
+      <span class="small muted">${S.mrole==='vendor'?'Your drafts and submitted applications are under My applications.':`${nd} draft${nd===1?'':'s'} · ${ns} submitted`}</span></div>
+    ${admin?'<button class="go on" data-a="m-vendor">Open vendor workspace →</button>':'<button class="go on" data-a="new-device">Start application →</button>'}</section>`;}
 function testerTile(){
   const sub=Object.values(MStore.apps).filter(a=>a.status==='submitted');const k=x=>sub.filter(a=>medStatus(a).k===x).length;
   return `<section class="vtile"><div class="main"><span class="eyebrow">Tester · sandbox lab</span><h2>Assess submitted applications</h2>
@@ -1935,7 +1937,7 @@ function medLanding(){
   if(S.mrole==='admin')return medHero(`${dn} · ${code} · Administrator`,P.adminTitle,P.adminLead)
     +`<section class="roles">${vendorTile(true)}${testerTile()}</section>`+workflowCard();
   return medHero(`${dn} · ${code} · Vendor / OEM`,P.vendorTitle,P.vendorLead)
-    +stepper()+vendorTile()+(P.levels?prepChecklist(null,'landing'):prepChecklist())+myAppsTable()+workflowCard();}
+    +stepper()+vendorTile()+(P.levels?prepChecklist(null,'landing'):prepChecklist())+workflowCard();}
 
 /* ---------- requirement map (tester / admin) ---------- */
 function mapView(){
@@ -3014,6 +3016,13 @@ const A={
     if(pk==='ics'){S.domain='ics';S.std='62443-4-2';if(window.__ICS&&window.__ICS.enterAs)window.__ICS.enterAs(r);go('ics-portal');return;}
     const n=PROF[pk],dk=n.key;S.domain=dk;S.std=n.std;if(dk==='consumer')ls.set('iotsbx.consumer.std',n.std);
     useProfile(pk);setMRole(r);S.tapp=null;S.app=null;go(dk+'-portal');},
+  'dash-ask-del'(el){S.ddel=el.dataset.p+':'+el.dataset.id;render();},
+  'dash-del-cancel'(){S.ddel=null;render();},
+  async 'dash-del'(el){const pk=el.dataset.p,id=el.dataset.id;S.ddel=null;
+    try{if(pk==='ics'){if(!window.__ICS||!window.__ICS.del)throw new Error('The ICS portal is not loaded.');await window.__ICS.del(id);}
+      else{const st=PROF[pk].store,a=st.apps[id];if(!a||(a.status||'draft')!=='draft')throw new Error('Only drafts can be deleted here.');await st.deleteApp(id);}
+      toast('Draft deleted');}catch(err){console.error(err);toast(errText(err));}
+    render();},
   'dash-open'(el){const pk=el.dataset.p,id=el.dataset.id,m=el.dataset.m,hr=homeRole()||'vendor';
     const r=hr==='admin'?'admin':m==='t'?'tester':'vendor';
     if(pk==='ics'){S.domain='ics';S.std='62443-4-2';if(window.__ICS&&window.__ICS.open)window.__ICS.open(id,r,m);go('ics-portal');return;}
@@ -3029,7 +3038,7 @@ const A={
   step(el){const i=+el.dataset.i;if(i===0)go('');else if(i===1)go(S.domain);},
   'new-device'(){S.mact='vendor';S.app=newMedApp();S.errs={};S.mstep='details';S.item=null;S.confirm=false;go(P.key+'-assess');},
   'open-med'(el){S.mact='vendor';openMedApp(el.dataset.id);},
-  'to-landing'(){if(S.app&&S.app.id&&S.app.status!=='submitted')persist();S.app=null;S.confirm=false;go(P.key+'-portal');},
+  'to-landing'(){if(S.mrole==='vendor'){A['m-myapps']();return;}if(S.app&&S.app.id&&S.app.status!=='submitted')persist();S.app=null;S.confirm=false;go(P.key+'-portal');},
   'file-rm'(el){dropAsset(S.app.files[el.dataset.k]);delete S.app.files[el.dataset.k];render();},
   'qfile-rm'(el){const a=qa(el.dataset.q);if(a.files){dropAsset(a.files[el.dataset.k]);delete a.files[el.dataset.k];}render();},
   async 'save-draft'(){const ok=await persist();render();if(ok)toast(keepsSecrets()?`Draft ${S.app.id} saved. Credentials are saved separately for the testers.`:`Draft ${S.app.id} saved. Credentials are not kept — re-enter them before you submit.`);},
@@ -3055,6 +3064,7 @@ const A={
   },
   'to-tester'(el){if(el&&el.disabled)return;S.tapp=null;S.confirm=false;go(P.key+'-tester');},
   'to-map'(){S.tapp=null;go(P.key+'-map');},
+  'm-myapps'(){if(S.app&&S.app.id&&S.app.status!=='submitted')persist();S.mact=null;S.app=null;S.tapp=null;S.confirm=false;A.home();},
   'm-home'(){if(S.app&&S.app.id&&S.app.status!=='submitted')persist();S.mact=null;S.app=null;S.tapp=null;S.confirm=false;go(P.key+'-portal');},
   'm-vendor'(){if(S.app&&S.app.id&&S.app.status!=='submitted')persist();S.mact='vendor';S.app=null;S.tapp=null;S.confirm=false;go(P.key+'-portal');},
   'm-role'(el){if(el.disabled)return;setMRole(el.dataset.role);S.tapp=null;S.app=null;go(P.key+'-portal');},
@@ -3771,6 +3781,7 @@ window.__ICS={
   render(){render();},
   enterVendor(){const __r=window.__sbxRole||'vendor';ls.set('gn62443.role',__r);setRole(__r);S.draft=null;S.confirm=null;},
   reset(){if(S.role)S.view='home';S.draft=null;S.confirm=null;},
+  async del(id){const a=Store.apps[id];if(!a)return;if(a.status&&a.status!=='draft'&&S.role!=='admin')throw new Error('Only an administrator can delete a submitted application.');await Store.deleteApp(id);if(S.appId===id)S.appId=null;},
   list(){return {ready:!!Store.appsReady,apps:Object.entries(Store.apps).map(([id,a])=>{const st=appStatus(a,Store.asmts[id]);const m=a.meta||{};
     return {id,name:m.component||'Untitled component',org:m.vendor||'',k:st.k==='done'?'ok':st.k,mine:Store.mode!=='shared'||a.createdBy===Store.me.id,updatedAt:a.updatedAt||a.createdAt||'',submittedAt:a.submittedAt||''};})};},
   enterAs(role){ls.set('gn62443.role',role);setRole(role);S.confirm=null;S.draft=null;if(S.role==='admin'){S.act='tester';ls.set('gn62443.act','tester');}S.view=S.role==='admin'?'home':'apps';},
@@ -3795,7 +3806,7 @@ function navItems(){
   const map=`<button data-a="map" ${S.view==='map'?'aria-current="page"':''}>Requirement map</button>`;
   if(r==='admin')return home+item('Vendor applications','vendor')+item('Assessments','tester')+map;
   if(r==='tester')return home+item('Applications','tester')+map;
-  return home+item('My applications','vendor');}
+  return home+`<button data-a="sbx-myapps">My applications</button>`;}
 function body(){
   let b='';
   if(Store.mode==='local')b+=`<div class="banner warn"><b>Demo copy.</b><span>Applications you create are saved in this browser only, on this computer. Use the hosted sandbox to share them between vendors and testers.</span></div>`;
@@ -3852,12 +3863,12 @@ const NOTE_FILTERS='Two filters set the requirement list before any testing star
 function vendorStats(){let d=0,s=0,c=0;myApps().forEach(x=>{const k=appStatus(x,Store.asmts[x.id]).k;if(k==='draft')d++;else if(k==='done')c++;else s++;});return {d,s,c};}
 function testerStats(){let o=0,p=0,c=0;Object.entries(Store.apps).forEach(([id,a])=>{if(!a.status||a.status==='draft')return;const k=appStatus(a,Store.asmts[id]).k;if(k==='open')o++;else if(k==='prog')p++;else if(k==='done')c++;});return {o,p,c};}
 function statLine(pairs){if(!Store.appsReady)return '<span class="rc-stat">Loading…</span>';return `<span class="rc-stat">${pairs.map(([n,l])=>`<span><b>${n}</b> ${l}</span>`).join('')}</span>`;}
-function vendorTile(wide,cta){
+function vendorTile(wide,cta,act){
   const s=vendorStats();
   const inner=`<span class="eyebrow">Vendor / OEM</span><h2>Submit a component for assessment</h2>
     <p class="muted">Start an assessment, declare the target Security Level, answer the questionnaires and attach documentation. Responses lock when you submit.</p>
-    ${statLine([[s.d,s.d===1?'draft':'drafts'],[s.s,'submitted'],[s.c,'reports ready']])}`;
-  return `<button class="rolecard${wide?' wide':''}" data-a="enter" data-act="vendor">${wide?`<span class="rc-main">${inner}</span>`:inner}<span class="go">${cta}</span></button>`;}
+    ${act?'<span class="rc-stat"><span>Your drafts and submitted applications are under My applications.</span></span>':statLine([[s.d,s.d===1?'draft':'drafts'],[s.s,'submitted'],[s.c,'reports ready']])}`;
+  return `<button class="rolecard${wide?' wide':''}" data-a="${act||'enter'}" data-act="vendor">${wide?`<span class="rc-main">${inner}</span>`:inner}<span class="go">${cta}</span></button>`;}
 function testerTile(wide,cta){
   const blocked=needsEdit('tester');const s=testerStats();
   const inner=`<span class="eyebrow">Tester</span><h2>Assess submitted applications</h2>
@@ -3867,7 +3878,7 @@ function testerTile(wide,cta){
 const HERO_ALL=['IEC 62443-4-2 · Component requirements · Embedded devices','Assess an embedded component against IEC 62443-4-2','Vendors declare a Security Level, answer the applicability and assurance questionnaires and attach evidence. Testers assess every applicable requirement and issue the compliance report.'];
 function homeView(){
   if(S.role==='vendor')return heroBlock('Vendor / OEM','Submit your component for IEC 62443-4-2 assessment','Declare the Security Level you are targeting, tell us what the component can do, and provide the evidence the tester needs. You can save and come back at any time until you submit.',false)
-    +`<section>${vendorTile(true,'Start or continue an application →')}</section><section>${icsPrep(null,'landing')}</section>`
+    +`<section>${vendorTile(true,'Start application →','new-app')}</section><section>${icsPrep(null,'landing')}</section>`
     +workflowBlock('vendor','After you submit, your responses are locked. A tester assesses every requirement that applies to your component and records a verdict with a justification for each. The compliance report then appears under My applications.');
   if(S.role==='tester')return heroBlock(...HERO_ALL,true)
     +`<section>${testerTile(true,'Open applications →')}</section>`
@@ -3967,7 +3978,7 @@ function vendorApp(){
       <span class="eyebrow">${d.id?esc(d.id):'New assessment'}</span>
       <h2>${esc(d.meta?.component||'New component')}</h2>
       <div class="meta">${d.meta?.vendor?`<span>${esc(d.meta.vendor)}</span>`:''}${d.sl?`<span>Declared SL ${d.sl}</span>`:''}<span class="pill ${st.k}">${st.t}</span></div>
-    </div><button class="btn quiet" data-a="apps">← All applications</button></div>
+    </div><button class="btn quiet" data-a="apps">${S.role==='vendor'?'← My applications':'← All applications'}</button></div>
   <nav class="stepper" aria-label="Steps">${STEPS.map(([k,t],i)=>`<button data-a="goto-step" data-step="${k}" ${S.step===k?'aria-current="step"':''} class="${stepDone(k,d)?'ok':''}" ${stepReachable(k,d)?'':'disabled'}><span class="n">STEP ${i+1}</span><span class="t">${t}</span></button>`).join('')}</nav>
   ${S.step==='details'?stepDetails(d):S.step==='sl'?stepSL(d):S.step==='gates'?stepGates(d):S.step==='assurance'?stepAssurance(d):stepReview(d)}`;}
 
@@ -4087,7 +4098,7 @@ function reviewBody(d,editable){
 function vendorLocked(d){
   const asmt=Store.asmts[d.id];const st=appStatus(d,asmt);const c=verdictCounts(d,asmt);
   return `<div class="apphead"><div class="stack" style="gap:6px"><span class="eyebrow">${esc(d.id)}</span><h2>${esc(d.meta?.component||'')}</h2>
-    <div class="meta"><span>${esc(d.meta?.vendor||'')}</span><span>Declared SL ${d.sl}</span><span class="pill ${st.k}">${st.t}</span></div></div><button class="btn quiet" data-a="apps">← All applications</button></div>
+    <div class="meta"><span>${esc(d.meta?.vendor||'')}</span><span>Declared SL ${d.sl}</span><span class="pill ${st.k}">${st.t}</span></div></div><button class="btn quiet" data-a="apps">${S.role==='vendor'?'← My applications':'← All applications'}</button></div>
   <div class="banner ${st.k==='done'?'ok':''}"><b>Submitted ${fmtDate(d.submittedAt)}.</b><span>Responses are locked.${st.k==='done'?' The compliance report is ready.':st.k==='prog'?` The tester has assessed ${c.done} of ${c.total} requirements.`:' Waiting for a tester to start the assessment.'}</span>${st.k==='done'?`<button class="btn sm primary" data-a="open-report" data-id="${esc(d.id)}">View compliance report</button>`:''}</div>
   <section class="card stack lg"><h3>Submitted responses</h3>${reviewBody(d,false)}</section>`;}
 
@@ -4376,9 +4387,10 @@ async function saveDraft(patch){
 const A={
   home(){S.view=S.role?'home':'login';S.confirm=null;S.draft=null;render();window.scrollTo(0,0);},
   map(){S.view='map';render();window.scrollTo(0,0);},
-  apps(el){if(!S.role){S.view='login';}else{const a=el&&el.dataset&&el.dataset.act;if(a&&S.role==='admin'){S.act=a;ls.set('gn62443.act',a);}S.view='apps';}S.confirm=null;S.draft=null;render();window.scrollTo(0,0);},
+  'sbx-myapps'(){S.view=S.role?'home':'login';S.draft=null;S.confirm=null;try{location.hash='#';}catch(e){}window.scrollTo(0,0);},
+  apps(el){if(S.role==='vendor'){A['sbx-myapps']();return;}if(!S.role){S.view='login';}else{const a=el&&el.dataset&&el.dataset.act;if(a&&S.role==='admin'){S.act=a;ls.set('gn62443.act',a);}S.view='apps';}S.confirm=null;S.draft=null;render();window.scrollTo(0,0);},
   'pick-role'(el){if(el.disabled)return;ls.set('gn62443.role',el.dataset.role);setRole(el.dataset.role);render();window.scrollTo(0,0);},
-  enter(el){if(el.disabled)return;if(S.role==='admin'){S.act=el.dataset.act;ls.set('gn62443.act',S.act);}S.view='apps';S.confirm=null;S.draft=null;render();window.scrollTo(0,0);},
+  enter(el){if(el.disabled)return;if(S.role==='vendor'){A['new-app']();return;}if(S.role==='admin'){S.act=el.dataset.act;ls.set('gn62443.act',S.act);}S.view='apps';S.confirm=null;S.draft=null;render();window.scrollTo(0,0);},
   'switch-role'(){try{if(location.hash)history.replaceState(null,'',location.pathname+location.search);}catch(e){}ls.set('gn62443.role',null);setRole(null);S.draft=null;S.confirm=null;render();window.scrollTo(0,0);},
   'prep-sl'(el){S.prepSL=+el.dataset.sl;S.prepOpen=true;render();},
   'new-app'(){S.draft={meta:{},gates:{},answers:{},status:'draft'};S.step='details';S.qi=0;S.view='vendor';render();window.scrollTo(0,0);},
