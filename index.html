@@ -1898,9 +1898,11 @@ function medSignIn(){
     <p class="small muted">This prototype has no passwords; the role you pick is remembered in this browser until you sign out. Tester and Administrator need Editor access to the page.</p>
     <div class="row"><button class="btn quiet" data-a="back-std">← Change standard</button><button class="btn quiet" data-a="home">← Change domain</button></div>`;}
 function medHero(eyebrow,title,lead){
-  return `<section class="hero">
+  /* vendors don't get the figure boxes (question counts, steps, requirement IDs): that's for testers and the admin */
+  const figs=S.mrole!=='vendor';
+  return `<section class="hero${figs?'':' solo'}">
     <div class="stack"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="lead">${lead}</p></div>
-    <div class="figs">${P.heroFigs()}</div></section>`;}
+    ${figs?`<div class="figs">${P.heroFigs()}</div>`:''}</section>`;}
 function medHeroFigs(){
   const st=slStats(4);
   return `<div class="fig"><b>${MGATES.length+MQ.length}</b><span>questions in the universal questionnaire (A11–A20, Q44–Q83)</span></div>
