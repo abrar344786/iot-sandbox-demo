@@ -3550,8 +3550,8 @@ const Qd=(t,type,o)=>Object.assign({t,type},o||{});
 const QUESTIONS={
  1:Qd('What are the interfaces capable of human user access on the component?','multi',{hint:'Select all applicable interfaces.',opts:IF_HUMAN,other:'Specify other user access interface'}),
  2:Qd('What types of authentication mechanisms does the component support for user access?','multi',{hint:'Select all applicable mechanisms.',opts:['Username and Password','Certificate-based','Multi-Factor Authentication (MFA)'],other:'Specify other authentication mechanisms'}),
- 3:Qd('Which interfaces support MFA?','multi',{hint:'Select all applicable interfaces.',opts:IF_HUMAN,other:'Specify other interfaces which support MFA'}),
- 4:Qd('Which MFA mechanisms are supported?','multi',{hint:'Select all applicable mechanisms.',opts:['Username and Password','PIN','OTP (One-Time Password)','Digital Certificate'],other:'Specify other MFA mechanisms'}),
+ 3:Qd('Which interfaces support MFA?','multi',{hint:'Select all applicable interfaces.',opts:IF_HUMAN,other:'Specify other interfaces which support MFA',none:'Not supported by the component'}),
+ 4:Qd('Which MFA mechanisms are supported?','multi',{hint:'Select all applicable mechanisms.',opts:['Username and Password','PIN','OTP (One-Time Password)','Digital Certificate'],other:'Specify other MFA mechanisms',none:'Not supported by the component'}),
  5:Qd('What are the interfaces used to communicate between components?','multi',{hint:'Select all applicable interfaces.',opts:PROTOCOLS,other:'Specify other interfaces supported by the component'}),
  6:Qd('What types of authentication mechanisms are used when communicating with other components?','multi',{hint:'Select all applicable mechanisms.',opts:['Digital Certificates (X.509 / PKI)','TLS with Certificate Authentication','TLS with Pre-Shared Key (PSK)','Symmetric Cryptographic Key','Challenge-Response','Public-Key Authentication','Device Credentials'],other:'Specify other authentication mechanisms supported by the component'}),
  7:Qd('What is the process to create users on the component?','text',{doc:true,ph:'Describe the procedure used to create a new user account…'}),
@@ -3627,7 +3627,7 @@ function exclusion(r,app){
 function appQuestions(app){const s=new Set();applicable(app).forEach(r=>r.qs.forEach(q=>s.add(q)));return [...s].sort((a,b)=>a-b);}
 function reqsForQ(qn,app){return applicable(app).filter(r=>r.qs.includes(qn));}
 function gatesDone(app){return GATES.every(g=>typeof (app.gates||{})[g.id]==='boolean');}
-function multiOk(a,min){const n=(a.sel||[]).length+(a.other||[]).length;if(a.otherOn&&!(a.other||[]).length)return false;return n>=(min||1);}
+function multiOk(a,min){if(a.none)return true;const n=(a.sel||[]).length+(a.other||[]).length;if(a.otherOn&&!(a.other||[]).length)return false;return n>=(min||1);}
 function qComplete(qn,a){
   const q=QUESTIONS[qn];if(!a)return false;
   switch(q.type){
@@ -4043,7 +4043,7 @@ function questionForm(qn,a,d){
   let h=`<div class="row" style="justify-content:flex-end"><span class="small muted">Question ${S.qi+1} of ${appQuestions(d).length}</span></div>
     <div class="stack" style="gap:8px"><div class="qtitle"><span class="mono muted">Q${qn}.</span> ${esc(q.t)}</div></div>`;
   switch(q.type){
-    case 'multi':h+=multiField(qn,'',q.opts,q.other,a,q.hint);break;
+    case 'multi':h+=multiField(qn,'',q.opts,q.other,a,q.hint,q.none);break;
     case 'multidoc':h+=multiField(qn,'',q.opts,q.other,a,q.hint)+uploadField(qn,a,'.pdf','PDF',q.docLabel);break;
     case 'groups':h+=`<p class="help">${esc(q.hint)}</p>`+q.groups.map(G=>`<div><div class="grouplbl">${esc(G.label)}</div>${multiField(qn,G.k,G.opts,G.other,(a.groups||{})[G.k]||{},'')}</div>`).join('');break;
     case 'single':h+=`<p class="help">${esc(q.hint)}</p><div class="opts" role="radiogroup" aria-label="Q${qn}">${q.opts.concat(['Other']).map((o,i)=>`<label class="opt"><input type="radio" name="q-${qn}-one" id="rb-${qn}-${i}" data-qs="${qn}" value="${esc(o)}" ${a.one===o?'checked':''}><span>${esc(o)}</span></label>`).join('')}</div>
@@ -4056,10 +4056,11 @@ function questionForm(qn,a,d){
   if(['multi','single','number','groups','multidoc'].includes(q.type))
     h+=`<div class="field"><label for="q-${qn}-notes">Notes for the tester <span class="muted">(optional)</span></label><textarea id="q-${qn}-notes" data-qa="notes" data-q="${qn}" style="min-height:70px" placeholder="${qn===38?'Port numbers and services, e.g. TCP 443 (HTTPS), TCP 102 (engineering)…':'Context that helps the tester verify this answer…'}">${esc(a.notes||'')}</textarea></div>`;
   return h;}
-function multiField(qn,g,opts,otherLbl,a,hint){
+function multiField(qn,g,opts,otherLbl,a,hint,noneLbl){
   const sel=a.sel||[];const oid=`oth-${qn}-${g||'x'}`;
+  /* noneLbl: an option that excludes all others (e.g. "Not supported by the component") */
   return `${hint?`<p class="help">${esc(hint)}</p>`:''}<div class="opts">${opts.map((o,i)=>`<label class="opt"><input type="checkbox" id="cb-${qn}-${g||'x'}-${i}" data-ms="${qn}" data-g="${g}" value="${esc(o)}" ${sel.includes(o)?'checked':''}><span>${esc(o)}</span></label>`).join('')}
-    <label class="opt"><input type="checkbox" id="cb-${qn}-${g||'x'}-other" data-ms="${qn}" data-g="${g}" value="__other" ${a.otherOn?'checked':''}><span>Other</span></label></div>
+    <label class="opt"><input type="checkbox" id="cb-${qn}-${g||'x'}-other" data-ms="${qn}" data-g="${g}" value="__other" ${a.otherOn?'checked':''}><span>Other</span></label>${noneLbl?`<label class="opt"><input type="checkbox" id="cb-${qn}-${g||'x'}-none" data-ms="${qn}" data-g="${g}" value="__none" ${a.none?'checked':''}><span>${esc(noneLbl)}</span></label>`:''}</div>
     ${(a.other||[]).length?`<div class="chips">${a.other.map((o,i)=>`<span class="chip">${esc(o)}<button data-a="other-rm" data-q="${qn}" data-g="${g}" data-i="${i}" aria-label="Remove ${esc(o)}">×</button></span>`).join('')}</div>`:''}
     ${a.otherOn?`<div class="otherbox"><label for="${oid}" class="lbl">${esc(otherLbl)}</label><input id="${oid}" type="text" data-enter="other-add" data-q="${qn}" data-g="${g}"><div class="row end"><button class="btn sm" data-a="other-cancel" data-q="${qn}" data-g="${g}">Cancel</button><button class="btn sm primary" data-a="other-add" data-q="${qn}" data-g="${g}">Add</button></div></div>`:''}`;}
 function uploadField(qn,a,accept,kind,label){
@@ -4107,7 +4108,7 @@ function vendorLocked(d){
 function answerView(qn,a){
   const q=QUESTIONS[qn];if(!a)return '<p class="small muted">No answer recorded.</p>';
   let h='';
-  const list=(x)=>{const all=(x.sel||[]).concat((x.other||[]).map(o=>'Other: '+o));return all.length?`<div class="chips">${all.map(o=>`<span class="chip">${esc(o)}</span>`).join('')}</div>`:'<span class="small muted">None selected</span>';};
+  const list=(x)=>{if(x.none)return `<div class="chips"><span class="chip">${esc(q.none||'Not supported by the component')}</span></div>`;const all=(x.sel||[]).concat((x.other||[]).map(o=>'Other: '+o));return all.length?`<div class="chips">${all.map(o=>`<span class="chip">${esc(o)}</span>`).join('')}</div>`:'<span class="small muted">None selected</span>';};
   if(q.type==='multi'||q.type==='multidoc')h+=list(a);
   if(q.type==='groups')h+=q.groups.map(G=>`<div><div class="small muted" style="margin-bottom:4px">${esc(G.label)}</div>${list((a.groups||{})[G.k]||{})}</div>`).join('');
   if(q.type==='single')h+=`<div class="chips"><span class="chip">${esc(a.one==='Other'?'Other: '+(a.otherText||''):a.one||'—')}</span></div>`;
@@ -4504,8 +4505,9 @@ root.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.f&&S.draft&&t.tagName==='SELECT'){setPath(S.draft,t.dataset.f,t.value);return;}
   if(t.dataset.ms&&S.draft){const qn=+t.dataset.ms;const x=multiTarget(qn,t.dataset.g);
-    if(t.value==='__other'){x.otherOn=t.checked;if(!t.checked)x.other=[];}
-    else{x.sel=x.sel||[];if(t.checked){if(!x.sel.includes(t.value))x.sel.push(t.value);}else x.sel=x.sel.filter(v=>v!==t.value);}
+    if(t.value==='__none'){x.none=t.checked;if(t.checked){x.sel=[];x.otherOn=false;x.other=[];}}
+    else if(t.value==='__other'){x.otherOn=t.checked;if(!t.checked)x.other=[];if(t.checked)x.none=false;}
+    else{x.sel=x.sel||[];if(t.checked)x.none=false;if(t.checked){if(!x.sel.includes(t.value))x.sel.push(t.value);}else x.sel=x.sel.filter(v=>v!==t.value);}
     render();if(t.value==='__other'&&t.checked){const n=document.getElementById(`oth-${qn}-${t.dataset.g||'x'}`);if(n)n.focus();}return;}
   if(t.dataset.qs&&S.draft){const a=ansDraft(+t.dataset.qs);a.one=t.value;if(t.value!=='Other')a.otherText='';render();return;}
   if(t.dataset.qna&&S.draft){const a=ansDraft(+t.dataset.qna);a.na=t.checked;render();return;}
